@@ -4,6 +4,7 @@ import { sameTarget, type KeyTarget } from '../model/key-map';
 import type { TimeRange } from '../model/note-edits';
 import { sameMidiTarget, type MidiTarget } from '../model/midi-map';
 import type { ChainOwner } from '../model/project';
+import type { ClipRef } from '../store/clip-ref';
 import type { Beats, TimeSignature } from '../core/music-time';
 import { ADAPTIVE_GRID, gridStep, TimelineGeometry, type GridSetting } from './timeline/geometry';
 
@@ -44,6 +45,7 @@ export class UiState {
   private _midiMapping = false;
   private _midiTarget: MidiTarget | null = null;
   private _keyboardTracks: ReadonlySet<TrackId> = new Set();
+  private _edited: ClipRef | null = null;
   private readonly events = new Emitter<UiEvents>();
 
   get geometry(): TimelineGeometry { return this._geometry; }
@@ -72,6 +74,8 @@ export class UiState {
   get keyTarget(): KeyTarget | null { return this._keyTarget; }
   /** The MIDI tracks playing with the computer keyboard (see app/note-keyboard). */
   get keyboardTracks(): ReadonlySet<TrackId> { return this._keyboardTracks; }
+  /** The clip open in the editor at the bottom, null if none is (the session marks its slot). */
+  get editedClip(): ClipRef | null { return this._edited; }
   /** "MIDI" on (Ctrl+M): a click on a macro, a parameter or a mixer control
    *  chooses it, the MIDI control moved afterwards moves it. Meanwhile the mapped controls move nothing. */
   get midiMapping(): boolean { return this._midiMapping; }
@@ -230,6 +234,13 @@ export class UiState {
     const c = this._controlled;
     if (c === d || (c && c.owner === d?.owner && c.device === d.device)) return;
     this._controlled = d;
+    this.events.emit('change');
+  }
+
+  /** Set by the editors when they open a clip (null when they close). */
+  setEditedClip(ref: ClipRef | null): void {
+    if (ref === this._edited) return;
+    this._edited = ref;
     this.events.emit('change');
   }
 }

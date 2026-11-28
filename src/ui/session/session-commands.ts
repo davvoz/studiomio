@@ -23,10 +23,10 @@ export interface SlotRecorder {
 
 export interface SessionCommandDeps {
   readonly store: ProjectStore;
-  readonly engine: Pick<PlaybackEngine, 'launchSlot' | 'playingClips'>;
+  readonly engine: Pick<PlaybackEngine, 'launchSlot' | 'launchScene' | 'playingClips'>;
   readonly clipboard: Clipboard;
   readonly recorder: SlotRecorder;
-  readonly ui: Pick<UiState, 'keyboardTracks' | 'toggleKeyboardTrack'>;
+  readonly ui: Pick<UiState, 'keyboardTracks' | 'toggleKeyboardTrack' | 'editedClip'>;
   openClip(ref: ClipRef): void;
   /** Puts the clipboard's devices on the chosen track. */
   pasteDevices(): void;
@@ -68,6 +68,40 @@ export class SessionCommands {
     const { engine } = this.deps, cursor = this.selection.cursor;
     if (this.selection.size > 1) for (const r of this.selection.clips()) engine.launchSlot(r.track, r.slot);
     else if (cursor) engine.launchSlot(cursor.track, cursor.slot);
+  }
+
+  /** ▶ of a slot with the mouse: it's launched and becomes the chosen slot. */
+  launch(ref: SlotRef): void {
+    this.deps.engine.launchSlot(ref.track, ref.slot);
+    this.choose(ref);
+  }
+
+  /** ▶ of a scene: the row is launched and the cursor goes onto it, staying in its column
+   *  (the first track's if there's no cursor), so the chosen track doesn't change. */
+  launchScene(index: number): void {
+    this.deps.engine.launchScene(index);
+    const track = this.selection.cursor?.track ?? this.deps.store.project.visibleTracks[0]?.id;
+    if (track) this.choose({ track, slot: index });
+  }
+
+  /** The arrows: the cursor moves, and the editor, if open, follows it. */
+  move(dx: number, dy: number): void {
+    this.selection.move(dx, dy);
+    const cursor = this.selection.cursor;
+    if (cursor) this.follow(cursor);
+  }
+
+  private choose(ref: SlotRef): void {
+    this.selection.select(ref);
+    this.follow(ref);
+  }
+
+  /** With a clip open in the editor, the editor shows the slot's clip instead; an empty slot leaves it as it is. */
+  private follow(ref: SlotRef): void {
+    const open = this.deps.ui.editedClip;
+    const clip = this.deps.store.project.track(ref.track)?.slots[ref.slot];
+    if (!open || !clip || (open.kind === 'slot' && open.clip === clip.id)) return;
+    this.openSlot(ref);
   }
 
   clearSelected(): void {
@@ -157,8 +191,8 @@ export const SESSION_KEYS: readonly Binding<SessionControls>[] = [
   { key: 'c', ctrl: true, run: c => c.commands.copySelected() },
   { key: 'x', ctrl: true, run: c => c.commands.cutSelected() },
   { key: 'v', ctrl: true, run: c => c.commands.pasteSelected() },
-  { key: 'arrowup', run: c => c.selection.move(0, -1) },
-  { key: 'arrowdown', run: c => c.selection.move(0, 1) },
-  { key: 'arrowleft', run: c => c.selection.move(-1, 0) },
-  { key: 'arrowright', run: c => c.selection.move(1, 0) },
+  { key: 'arrowup', run: c => c.commands.move(0, -1) },
+  { key: 'arrowdown', run: c => c.commands.move(0, 1) },
+  { key: 'arrowleft', run: c => c.commands.move(-1, 0) },
+  { key: 'arrowright', run: c => c.commands.move(1, 0) },
 ];

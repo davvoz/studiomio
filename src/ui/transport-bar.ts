@@ -46,7 +46,7 @@ export class TransportBar {
     private readonly arrangementRecord: ArrangementRecordState,
   ) {
     this.play = button('▶', 'Play / Stop (Space)', () => commands.togglePlay(), 'play');
-    this.bpm = Object.assign(document.createElement('input'), { type: 'number', min: '20', max: '999', step: '0.01', title: 'Tempo (BPM)' });
+    this.bpm = Object.assign(document.createElement('input'), { type: 'number', min: '20', max: '999', step: '1', title: 'Tempo (BPM)' });
     this.bpm.onchange = () => {
       const v = Number(this.bpm.value);
       if (v >= 20 && v <= 999) store.apply(setTempo(Math.round(v * 100) / 100));

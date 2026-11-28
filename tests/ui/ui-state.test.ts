@@ -3,6 +3,7 @@ import type { DeviceId, PlacementId, TrackId } from '../../src/core/id';
 import { TimeSignature } from '../../src/core/music-time';
 import type { KeyTarget } from '../../src/model/key-map';
 import type { MidiTarget } from '../../src/model/midi-map';
+import { placementRef } from '../../src/store/clip-ref';
 import { FIXED_GRIDS, TimelineGeometry } from '../../src/ui/timeline/geometry';
 import { clickTrack, UiState } from '../../src/ui/ui-state';
 
@@ -190,6 +191,17 @@ describe('UiState: controller state', () => {
     ui.setControlledDevice(null);
     expect(ui.controlledDevice).toBeNull();
     expect(count.change).toBe(3);
+  });
+
+  it('the edited clip only notifies when it changes', () => {
+    const { ui, count } = watched();
+    const ref = placementRef(A, pid('p'));
+    ui.setEditedClip(ref);
+    ui.setEditedClip(ref);
+    expect(ui.editedClip).toBe(ref);
+    ui.setEditedClip(null);
+    expect(ui.editedClip).toBeNull();
+    expect(count.change).toBe(2);
   });
 
   it('KEY and MIDI mapping exclude each other and clear their targets', () => {

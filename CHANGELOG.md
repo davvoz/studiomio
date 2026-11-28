@@ -6,6 +6,15 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Changed
+- Session: launching a clip with its ▶ also chooses it, and launching a scene moves the chosen slot onto
+  its row (in the same column, so the chosen track doesn't change). With the editor open, the editor
+  follows: ▶ and the arrows bring it to the chosen clip (an empty slot leaves it where it is). Launching
+  from the APC40 or a Launchpad still changes nothing: the controller stays on its instrument.
+- Session: the clip open in the editor has an orange mark on its left edge.
+- The BPM field moves by whole beats per minute with the arrows and the wheel (it moved by 0.01); a
+  tempo with decimals can still be typed.
+
 ## [0.3.76] - 2026-11-28
 
 ### Fixed

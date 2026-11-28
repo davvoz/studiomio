@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ClipId, TrackId } from '../../../src/core/id';
+import type { ClipId, PlacementId, TrackId } from '../../../src/core/id';
 import { Clipboard } from '../../../src/store/clipboard';
-import type { ClipRef } from '../../../src/store/clip-ref';
+import { placementRef, type ClipRef } from '../../../src/store/clip-ref';
 import { moveSlots, newSlotMidiClip, type SlotRef } from '../../../src/store/session-edits';
 import { findBinding } from '../../../src/ui/keymap';
 import {
@@ -23,19 +23,24 @@ class FakeRecorder implements SlotRecorder {
 function harness(clips: readonly [number, number][] = []) {
   const { store, track } = setup({ audio: 1, midi: 2 });
   for (const [t, slot] of clips) store.apply(newSlotMidiClip({ track: track(t), slot }));
-  const launched: [TrackId, number][] = [], said: string[] = [], opened: ClipRef[] = [];
+  const launched: [TrackId, number][] = [], scenes: number[] = [], said: string[] = [], opened: ClipRef[] = [];
   let playing = new Map<TrackId, ClipId>(), focused = 0, devicesPasted = 0;
-  const engine = { launchSlot: (t: TrackId, s: number) => { launched.push([t, s]); }, playingClips: () => playing };
+  const engine = {
+    launchSlot: (t: TrackId, s: number) => { launched.push([t, s]); },
+    launchScene: (s: number) => { scenes.push(s); },
+    playingClips: () => playing,
+  };
   const clipboard = new Clipboard(), recorder = new FakeRecorder(), ui = new UiState();
   const selection = new SlotSelection(() => store.project);
   const commands = new SessionCommands({
     store, engine, clipboard, recorder, ui,
-    openClip: r => opened.push(r), pasteDevices: () => { devicesPasted++; }, say: t => said.push(t),
+    // like the editors: the opened clip becomes the edited one
+    openClip: r => { opened.push(r); ui.setEditedClip(r); }, pasteDevices: () => { devicesPasted++; }, say: t => said.push(t),
   }, selection, { focus: () => { focused++; } });
   const ref = (t: number, slot: number): SlotRef => ({ track: track(t), slot });
   const clipAt = (t: number, slot: number) => store.project.track(track(t))!.slots[slot];
   return {
-    store, commands, selection, clipboard, recorder, ui, launched, said, opened, ref, clipAt,
+    store, commands, selection, clipboard, recorder, ui, launched, scenes, said, opened, ref, clipAt,
     setPlaying: (m: Map<TrackId, ClipId>) => { playing = m; },
     get focused() { return focused; },
     get devicesPasted() { return devicesPasted; },
@@ -169,6 +174,34 @@ describe('SessionCommands', () => {
     expect(h.focused).toBe(1);
   });
 
+  it('▶ with the mouse launches the slot and chooses it; the editor follows only if open', () => {
+    const h = harness([[1, 0], [2, 2]]);
+    h.commands.launch(h.ref(2, 2));
+    expect(h.launched).toEqual([[h.ref(2, 2).track, 2]]);
+    expect(h.selection.cursor).toEqual(h.ref(2, 2));
+    expect(h.opened).toEqual([]);
+    h.commands.openSlot(h.ref(1, 0));
+    h.commands.launch(h.ref(2, 2));
+    expect(h.opened.at(-1)).toEqual({ kind: 'slot', track: h.ref(2, 2).track, clip: h.clipAt(2, 2)!.id });
+    // the clip already open isn't opened again; an empty slot leaves the editor where it is
+    h.commands.launch(h.ref(2, 2));
+    h.commands.launch(h.ref(1, 3));
+    expect(h.opened).toHaveLength(2);
+    expect(h.selection.cursor).toEqual(h.ref(1, 3));
+  });
+
+  it('▶ of a scene launches it and moves the cursor onto its row, in the same column', () => {
+    const h = harness([[2, 1]]);
+    h.commands.launchScene(2);
+    expect(h.scenes).toEqual([2]);
+    expect(h.selection.cursor).toEqual(h.ref(0, 2));
+    h.selection.select(h.ref(2, 3));
+    h.ui.setEditedClip(placementRef(h.ref(0, 0).track, 'p' as PlacementId));
+    h.commands.launchScene(1);
+    expect(h.selection.cursor).toEqual(h.ref(2, 1));
+    expect(h.opened).toEqual([{ kind: 'slot', track: h.ref(2, 1).track, clip: h.clipAt(2, 1)!.id }]);
+  });
+
   it('a new MIDI clip is created and opened', () => {
     const h = harness();
     h.commands.newMidiClip(h.ref(2, 1));
@@ -194,6 +227,19 @@ describe('session keys', () => {
     expect(h.selection.size).toBe(2);
     press(h, 'a', { ctrlKey: true });
     expect(h.selection.clips()).toEqual([h.ref(1, 0), h.ref(2, 3)]);
+  });
+
+  it('with the editor open, the arrows bring it to the clip under the cursor', () => {
+    const h = harness([[1, 0], [1, 1]]);
+    press(h, 'ArrowDown');
+    press(h, 'ArrowRight');
+    expect(h.opened).toEqual([]);
+    h.commands.openSlot(h.ref(1, 0));
+    press(h, 'ArrowDown');
+    expect(h.opened.at(-1)).toEqual({ kind: 'slot', track: h.ref(1, 1).track, clip: h.clipAt(1, 1)!.id });
+    press(h, 'ArrowDown');
+    expect(h.selection.cursor).toEqual(h.ref(1, 2));
+    expect(h.opened).toHaveLength(2);
   });
 
   it('Enter launches, Delete clears, Ctrl+D duplicates, Ctrl+C/X/V copy, cut and paste', () => {

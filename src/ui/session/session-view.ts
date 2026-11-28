@@ -182,6 +182,7 @@ export class SessionView {
       // arming a track shows ● on its empty slots
       if (deps.ui.keyboardTracks !== this.armedShown) this.render();
       this.highlightTrack();
+      this.markEdited();
       this.placeRing();
     });
     deps.recorder.onChange(() => this.render());
@@ -276,6 +277,7 @@ export class SessionView {
     this.grid.append(...cells, this.ring);
     this.renderStrips(S);
     this.highlightTrack();
+    this.markEdited();
     this.placeRing();
     this.refreshState();
   }
@@ -303,6 +305,12 @@ export class SessionView {
       strip.element.classList.toggle('selected', chosen.has(t));
       strip.showKeyboard(this.deps.ui.keyboardTracks.has(t));
     }
+  }
+
+  /** The slot whose clip is open in the editor. */
+  private markEdited(): void {
+    const open = this.deps.ui.editedClip, id = open?.kind === 'slot' ? open.clip : null;
+    for (const cell of this.slots.values()) cell.classList.toggle('editing', id !== null && cell.dataset.clip === id);
   }
 
   /** The box over the slots it covers; when it moves, it's brought into view. */
@@ -486,7 +494,10 @@ export class SessionView {
     const face = slotFace(t, clip, this.deps.recorder.recordingSlot(t.id) === s, isArmed(t, this.deps.ui.keyboardTracks));
     const cell = this.slotCell(t, s, clip ? 'slot filled' : 'slot');
     cell.classList.toggle('recording', face.recording);
-    if (clip) cell.style.setProperty('--clip', clip.color);
+    if (clip) {
+      cell.style.setProperty('--clip', clip.color);
+      cell.dataset.clip = clip.id;
+    }
     if (face.title) cell.title = face.title;
     const button = this.slotButton(face.button, ref);
     if (clip) {
@@ -499,7 +510,7 @@ export class SessionView {
 
   private slotButton(kind: ReturnType<typeof slotFace>['button'], ref: SlotRef): HTMLButtonElement {
     const { engine } = this.deps;
-    if (kind === 'launch') return el('button', { className: 'launch', textContent: '▶', title: 'Launch the clip', onclick: () => engine.launchSlot(ref.track, ref.slot) });
+    if (kind === 'launch') return el('button', { className: 'launch', textContent: '▶', title: 'Launch the clip', onclick: () => this.commands.launch(ref) });
     if (kind === 'stop') return el('button', { className: 'slot-stop', textContent: '■', title: 'Stop the track', onclick: () => engine.stopTrack(ref.track) });
     const on = kind === 'recording';
     return el('button', {
@@ -515,7 +526,7 @@ export class SessionView {
     const clips = this.deps.store.project.soundingTracks(t.id).some(m => m.slots[s]);
     const cell = this.slotCell(t, s, clips ? 'slot group-slot has-clips' : 'slot group-slot', t.color);
     cell.append(clips
-      ? el('button', { className: 'launch', textContent: '▶', title: 'Launch the row of the group\'s tracks', onclick: () => engine.launchSlot(t.id, s) })
+      ? el('button', { className: 'launch', textContent: '▶', title: 'Launch the row of the group\'s tracks', onclick: () => this.commands.launch({ track: t.id, slot: s }) })
       : el('button', { className: 'slot-stop', textContent: '■', title: 'Stop the group\'s tracks', onclick: () => engine.stopTrack(t.id) }));
     return this.register(t, s, cell);
   }
@@ -529,7 +540,7 @@ export class SessionView {
   private sceneCell(scene: Scene, index: number): HTMLElement {
     const name = el('span', { className: 'scene-name', textContent: scene.name });
     const cell = el('div', { className: 'scene' },
-      el('button', { className: 'launch', textContent: '▶', title: 'Launch the scene', onclick: () => this.deps.engine.launchScene(index) }), name);
+      el('button', { className: 'launch', textContent: '▶', title: 'Launch the scene', onclick: () => this.commands.launchScene(index) }), name);
     cell.classList.toggle('colored', !!scene.color);
     if (scene.color) cell.style.setProperty('--scene', scene.color);
     const rename = () => renameInline(name, n => this.commands.apply(renameScene(scene.id, n)));

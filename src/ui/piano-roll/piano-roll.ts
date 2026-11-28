@@ -202,6 +202,7 @@ export class PianoRoll implements RollHost {
     this.ref = ref;
     if (!this.target()) {
       this.ref = null;
+      this.deps.ui.setEditedClip(null);
       return false;
     }
     this._selection = new Set();
@@ -214,10 +215,12 @@ export class PianoRoll implements RollHost {
     this.sync();
     this.mods.opened();
     this.element.focus();
+    this.deps.ui.setEditedClip(ref);
     return true;
   }
 
   close(): void {
+    if (this.ref) this.deps.ui.setEditedClip(null);
     this.ref = null;
     this.gesture = null;
     this.element.hidden = true;
