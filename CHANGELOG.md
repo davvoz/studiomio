@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.77] - 2026-11-28
+
 ### Changed
 - Session: launching a clip with its ▶ also chooses it, and launching a scene moves the chosen slot onto
   its row (in the same column, so the chosen track doesn't change). With the editor open, the editor
