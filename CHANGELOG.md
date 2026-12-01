@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.79] - 2026-12-01
+
 ### Fixed
 - Editing an audio clip's transpose curve while playing could freeze the app and bring the audio down:
   every change scheduled again all the semitone pieces up to the end of the clip, and thousands piled up.
