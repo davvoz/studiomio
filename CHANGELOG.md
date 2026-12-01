@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.78] - 2026-12-01
+
 ### Added
 - Delete (or Backspace) after a click on a track's header deletes the chosen tracks, as in Live: in the
   arrangement and in the session, in a single undo step. After a click on a clip, a lane or a slot it
