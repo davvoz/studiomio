@@ -467,6 +467,40 @@ describe('PlaybackEngine: audio clip shapes', () => {
   });
 });
 
+describe('PlaybackEngine: transpose curve while playing', () => {
+  /** A ramp from 0 to `top` semitones over the 4-beat clip (2 s): a piece per semitone. */
+  const ramp = async (top: number) => {
+    const r = await rig();
+    r.store.apply(placeSample(r.t(0), r.sample.id, 0));
+    const id = r.store.project.tracks[0].arrangement[0].id;
+    const curve = (v: number) => updateClip<AudioClip>('curve', r.t(0), id, c => c.withEnvelope(CLIP_TRANSPOSE, [{ beat: 0, value: 0 }, { beat: 4, value: v }]));
+    r.store.apply(curve(top));
+    await r.clips.prepare(r.store.project);
+    /** The pieces scheduled to start past the lookahead (and its start latency). */
+    const far = () => r.graph.sources.filter(s => s.started && s.started.when > r.graph.currentTime + 0.3).length;
+    return { ...r, curve, far };
+  };
+
+  it('the piece of each semitone is scheduled when it comes near, not all at the start; all of them play', async () => {
+    const r = await ramp(24);
+    r.engine.play(0);
+    expect(starts(r.graph).length).toBeLessThan(8);
+    expect(r.far()).toBe(0);
+    r.runUntil(2.1);
+    expect(starts(r.graph).length).toBeGreaterThanOrEqual(25);
+  });
+
+  it('changing the curve over and over (dragging a point) leaves nothing waiting far ahead', async () => {
+    const r = await ramp(24);
+    r.engine.play(0);
+    for (let i = 0; i < 60; i++) {
+      r.store.apply(r.curve(12 + (i % 24)));
+      r.runUntil(r.graph.currentTime + 0.025);
+      expect(r.far()).toBe(0);
+    }
+  });
+});
+
 describe('PlaybackEngine: what is heard (recording onto the timeline)', () => {
   it('the beat and the clock a latency ago; at a round of the loop only the beat goes back', async () => {
     const r = await rig();

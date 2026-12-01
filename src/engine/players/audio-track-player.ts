@@ -14,6 +14,17 @@ const FADE = 0.002;
 
 const EPS = 1e-9;
 
+/** The stretch as it plays: whole, or with the transpose curve a piece for each semitone it touches
+ *  (going from one to the other with the anti-click fades). */
+function semitoneRuns(piece: Piece<AudioClip>): { piece: Piece<AudioClip>; shift: number }[] {
+  const curve = piece.clip.envelope(CLIP_TRANSPOSE)?.points;
+  if (!curve?.length) return [{ piece, shift: 0 }];
+  const { start, end, contentStart } = piece;
+  const at = (c: number) => start + c - contentStart;
+  return steppedRuns(curve, contentStart, contentStart + end - start)
+    .map(run => ({ piece: { ...piece, start: at(run.from), end: at(run.to), contentStart: run.from }, shift: run.value }));
+}
+
 /** Plays the track's audio clips (timeline and session): one playback node for each continuous stretch. */
 export class AudioTrackPlayer implements TrackPlayer {
   private track: AudioTrack;
@@ -32,10 +43,15 @@ export class AudioTrackPlayer implements TrackPlayer {
     return this.active.size;
   }
 
+  /** Each stretch when its start enters the window: with the transpose curve also each semitone's
+   *  piece, only when it's near (all at once, every change while playing left thousands of nodes
+   *  waiting for their start, and dragging a point of the curve brought the audio down). */
   schedule(w: ScheduleWindow): void {
     const from = w.from + w.shift, to = w.to + w.shift;
     for (const piece of piecesInWindow(this.track, this.ctx.programs(), w, p => this.segmentsOf(p))) {
-      if (piece.start >= from - EPS && piece.start < to - EPS) this.play(piece, w);
+      for (const run of semitoneRuns(piece)) {
+        if (run.piece.start >= from - EPS && run.piece.start < to - EPS) this.playRun(run.piece, w, run.shift);
+      }
     }
   }
 
@@ -62,18 +78,6 @@ export class AudioTrackPlayer implements TrackPlayer {
       this.segments.set(p, s);
     }
     return s;
-  }
-
-  /** A stretch; with the transpose curve, a piece for each semitone it touches (going from
-   *  one to the other with the anti-click fades). */
-  private play(piece: Piece<AudioClip>, w: ScheduleWindow): void {
-    const curve = piece.clip.envelope(CLIP_TRANSPOSE)?.points;
-    if (!curve?.length) return this.playRun(piece, w, 0);
-    const { start, end, contentStart } = piece;
-    for (const run of steppedRuns(curve, contentStart, contentStart + end - start)) {
-      const at = (c: number) => start + c - contentStart;
-      this.playRun({ ...piece, start: at(run.from), end: at(run.to), contentStart: run.from }, w, run.value);
-    }
   }
 
   private playRun({ clip, start, end: stop, contentStart, fades }: Piece<AudioClip>, w: ScheduleWindow, shift: number): void {
