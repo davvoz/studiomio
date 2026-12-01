@@ -60,7 +60,7 @@ describe('import dialog', () => {
     check(box(group.name), false);
     expect(inside.map(b => [b.checked, b.disabled])).toEqual([[false, false], [false, false]]);
     check(box(project.track(alone)!.name));
-    check(clipsBox());
+    expect(clipsBox().checked).toBe(true); // the clips come unless the user leaves them out
     const master = rows().find(r => r.querySelector('.import-name')!.textContent === 'Master chain');
     if (master) check(master.querySelector('input')!);
     press('Import');
@@ -80,6 +80,7 @@ describe('import dialog', () => {
     let answer = chooseImport(s.store.project, 'Other');
     expect(box('Master chain').closest('label')!.querySelector('.import-detail')!.textContent).toMatch(/effects? · 0 racks$/);
     check(box('Master chain'));
+    check(clipsBox(), false);
     press('Import');
     expect(await answer).toEqual({ tracks: [], master: true, clips: false });
     for (const e of s.store.project.masterEffects) s.store.apply(removeEffect(MASTER, e.id));

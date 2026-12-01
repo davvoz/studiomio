@@ -3,7 +3,7 @@
  * clips. Here are the pure parts: what is taken from the other project and how it goes into this
  * one. The ids are made new elsewhere (persistence/fresh-ids), the audio files are copied by the
  * session. */
-import type { TrackId } from '../core/id';
+import type { IdFactory, TrackId } from '../core/id';
 import { MASTER, type Project } from './project';
 import { BusTrack, GroupTrack, type Track } from './track';
 
@@ -46,11 +46,24 @@ export function importPart(source: Project, choice: ImportChoice): Project | nul
   return part.withoutUnusedSamples();
 }
 
+/** `target` with the scenes the part's session clips need past its last one, named and coloured
+ *  as in the other project: no clip is lost. */
+function withScenesFor(target: Project, part: Project, ids: IdFactory): Project {
+  const needed = Math.max(0, ...part.tracks.map(t => t.slots.findLastIndex(c => c !== null) + 1));
+  let next = target;
+  while (next.scenes.length < needed) {
+    const from = part.scenes[next.scenes.length];
+    const name = from?.name ?? String(next.scenes.length + 1);
+    next = next.addingScene({ id: ids.next('scene'), name, ...(from?.color ? { color: from.color } : {}) });
+  }
+  return next;
+}
+
 /** `target` with the part (whose ids must be new for it) added: its samples, its buses after
  *  the buses, its tracks after the tracks (in their groups) and the master's devices after those of
- *  the master. The scenes stay `target`'s: the slots past its last scene are lost. */
-export function mergingImport(target: Project, part: Project): Project {
-  let next = part.samples.reduce((p, s) => p.addingSample(s), target);
+ *  the master. The scenes are `target`'s, plus those (made by `ids`) the part's session clips need. */
+export function mergingImport(target: Project, part: Project, ids: IdFactory): Project {
+  let next = part.samples.reduce((p, s) => p.addingSample(s), withScenesFor(target, part, ids));
   // the buses before the tracks: the tracks' sends must find them
   next = part.buses.reduce((p, b) => p.addingBus(b), next);
   next = part.tracks.reduce((p, t) => p.addingTrack(t), next);

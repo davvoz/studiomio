@@ -80,6 +80,11 @@ export const addTrack = (kind: TrackKind, place?: TrackPlace): Edit =>
 export const removeTrack = (id: TrackId): Edit =>
   edit('Delete track', p => p.removingTrack(id));
 
+/** Removes the tracks (a group with all its tracks) in a single undo step; those already gone with
+ *  their group are skipped. */
+export const removeTracks = (ids: readonly TrackId[]): Edit =>
+  edit(ids.length > 1 ? 'Delete tracks' : 'Delete track', p => ids.reduce((q, id) => (q.track(id) ? q.removingTrack(id) : q), p));
+
 // ------------------------------------------------------------------ bus
 
 /** Adds a bus at the end of the buses: "A Bus", "B Bus"… (the first free letter from there). */

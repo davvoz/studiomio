@@ -6,6 +6,18 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Added
+- Delete (or Backspace) after a click on a track's header deletes the chosen tracks, as in Live: in the
+  arrangement and in the session, in a single undo step. After a click on a clip, a lane or a slot it
+  deletes clips as before.
+
+### Fixed
+- Import from project: the clips come too (the "Also the clips" box is now checked), and session clips
+  in scenes this project doesn't have are no longer lost: the missing scenes are added, with their
+  names and colours.
+- Deleting with several tracks chosen deleted only the one clicked: the track menu now deletes them all
+  ("Delete the 3 tracks").
+
 ## [0.3.77] - 2026-11-28
 
 ### Changed

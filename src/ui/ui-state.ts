@@ -45,6 +45,7 @@ export class UiState {
   private _midiMapping = false;
   private _midiTarget: MidiTarget | null = null;
   private _keyboardTracks: ReadonlySet<TrackId> = new Set();
+  private _tracksFocused = false;
   private _edited: ClipRef | null = null;
   private readonly events = new Emitter<UiEvents>();
 
@@ -57,6 +58,8 @@ export class UiState {
   get track(): TrackId | null { return this._track; }
   /** The chosen tracks (Shift and Ctrl+click add some, Ctrl+G groups them); `track` is always there. */
   get selectedTracks(): ReadonlySet<TrackId> { return this._tracks; }
+  /** The last click was on a track's header (as in Live): Delete deletes the chosen tracks, not clips. */
+  get tracksFocused(): boolean { return this._tracksFocused; }
   get snap(): boolean { return this._snap; }
   /** "Follow": while playing, the arrangement scrolls to keep the playhead in view. */
   get follow(): boolean { return this._follow; }
@@ -93,6 +96,7 @@ export class UiState {
 
   select(ids: Iterable<PlacementId>, range: TimeRange | null = null): void {
     this._selection = new Set(ids);
+    if (this._selection.size) this._tracksFocused = false;
     this._range = range && range.end > range.start ? range : null;
     this.events.emit('change');
   }
@@ -103,11 +107,18 @@ export class UiState {
     this.select(s);
   }
 
+  /** Chooses the track alone; the keys go back to the clips (see `focusTracks`). */
   selectTrack(id: TrackId | null): void {
-    if (id === this._track && this._tracks.size === (id ? 1 : 0)) return;
+    if (id === this._track && this._tracks.size === (id ? 1 : 0) && !this._tracksFocused) return;
     this._track = id;
     this._tracks = new Set(id ? [id] : []);
+    this._tracksFocused = false;
     this.events.emit('change');
+  }
+
+  /** A click on a track's header: Delete now acts on the chosen tracks. */
+  focusTracks(): void {
+    this._tracksFocused = this._tracks.size > 0;
   }
 
   /** Shift+click: the tracks from the chosen one up to `id`, in the order `order` (the chosen one
@@ -249,8 +260,9 @@ export class UiState {
  *  it widens the selection. `order` gives the order of the visible tracks. Right click on an
  *  already chosen track leaves the selection as it is (the menu applies to all). */
 export function clickTrack(ui: UiState, id: TrackId, e: MouseEvent, order: () => readonly TrackId[]): void {
-  if (e.button === 2 && ui.selectedTracks.has(id)) return;
+  if (e.button === 2 && ui.selectedTracks.has(id)) return ui.focusTracks();
   if (e.shiftKey) ui.extendTrackSelection(id, 'range', order());
   else if (e.ctrlKey || e.metaKey) ui.extendTrackSelection(id, 'toggle', order());
   else ui.selectTrack(id);
+  ui.focusTracks();
 }

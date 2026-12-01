@@ -4,12 +4,12 @@ import { instrumentType } from '../devices/registry';
 import { PALETTE } from '../model/colors';
 import type { ChainOwner } from '../model/project';
 import { GroupTrack, MidiTrack, type Track } from '../model/track';
-import { addTrack, moveTrack, removeTrack, renameTrack, setMixer, type TrackDrop } from '../store/edits';
+import { addTrack, moveTrack, renameTrack, setMixer, type TrackDrop } from '../store/edits';
 import { setTrackColor } from '../store/clip-ref';
 import type { ProjectStore } from '../store/project-store';
 import { acceptBrowserDrops } from './browser/browser-drag';
 import { SEPARATOR, showContextMenu, type MenuItem } from './context-menu';
-import { groupMenuItems, newTrackHereItems, toggleFold } from './track-groups';
+import { deleteTracksItem, groupMenuItems, menuTracks, newTrackHereItems, toggleFold } from './track-groups';
 import { clickTrack, type UiState } from './ui-state';
 import { el } from './dom';
 import { renameInline } from './inline-rename';
@@ -207,11 +207,11 @@ class HeaderRow {
         ...(actions.pasteDeviceItems?.(id) ?? []),
         { label: t.mixer.mute ? 'Unmute' : 'Mute', run: () => this.mixer({ mute: !t.mixer.mute }) },
         { label: t.mixer.solo ? 'Unsolo' : 'Solo', run: () => this.mixer({ solo: !t.mixer.solo }) },
-        ...renderItems(actions, ui.selectedTracks.has(id) ? [...ui.selectedTracks] : [id]),
+        ...renderItems(actions, menuTracks(ui, t)),
         SEPARATOR,
         ...groupMenuItems(store, ui, t),
         SEPARATOR,
-        { label: isGroup ? 'Delete the group and its tracks' : 'Delete track', run: () => store.apply(removeTrack(id)) },
+        deleteTracksItem(ui, t, e => store.apply(e)),
         SEPARATOR,
         ...newTrackHereItems(store, t),
       ]);

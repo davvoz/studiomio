@@ -184,7 +184,7 @@ export class ProjectSession {
       await this.audio.addSample(s.id, await this.decode(bytes));
       if (file !== s.file) part = part.updatingSample(s.id, x => ({ ...x, file }));
     });
-    this.store.apply(edit(`Import from ${dir.name}`, p => mergingImport(p, part)));
+    this.store.apply(edit(`Import from ${dir.name}`, (p, { ids }) => mergingImport(p, part, ids)));
     const audio = part.samples.length ? ` (${part.samples.length} audio files copied)` : '';
     this.say(`Imported ${importSummary(part)} from "${dir.name}"${audio}.`);
   }

@@ -51,7 +51,7 @@ import { gridLabel, nudgeGrid, type GridSetting } from '../ui/timeline/geometry'
 import { MasterStrip } from '../ui/master-strip';
 import { SessionView } from '../ui/session/session-view';
 import { MeterBoard } from '../ui/meters/meter-board';
-import { groupSelectedTracks, ungroupSelectedTrack } from '../ui/track-groups';
+import { deleteFocusedTracks, groupSelectedTracks, ungroupSelectedTrack } from '../ui/track-groups';
 import { TrackHeaders } from '../ui/track-headers';
 import { MenuBar } from '../ui/menu-bar';
 import { TransportBar } from '../ui/transport-bar';
@@ -368,7 +368,9 @@ export class App implements Commands, TimelineActions {
   undo(): void { this.store.undo(); }
   redo(): void { this.store.redo(); }
 
-  deleteSelection(): void { this.timeline.deleteSelection(); }
+  deleteSelection(): void {
+    if (!deleteFocusedTracks(this.store, this.ui)) this.timeline.deleteSelection();
+  }
   colorSelection(color: Color | undefined): void { this.timeline.colorSelection(color); }
   duplicateSelection(): void { this.timeline.duplicateSelection(); }
   copySelection(): void { this.timeline.copySelection(); }

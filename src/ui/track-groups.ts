@@ -1,9 +1,10 @@
 /* Track groups from the interface: Ctrl+G, Ctrl+Shift+G and the items of the track menus,
  * the same in the arrangement and in the session. */
+import type { TrackId } from '../core/id';
 import { GroupTrack, type Track } from '../model/track';
-import { addTrack, groupTracks, setGroupFolded, ungroupTracks, type TrackPlace } from '../store/edits';
-import type { ProjectStore } from '../store/project-store';
-import type { MenuItem } from './context-menu';
+import { addTrack, groupTracks, removeTracks, setGroupFolded, ungroupTracks, type TrackPlace } from '../store/edits';
+import type { Edit, ProjectStore } from '../store/project-store';
+import { KEY, type MenuAction, type MenuItem } from './context-menu';
 import type { UiState } from './ui-state';
 
 /** Groups the chosen tracks and chooses the new group; false if no track is chosen. */
@@ -53,6 +54,25 @@ export function groupMenuItems(store: ProjectStore, ui: UiState, t: Track): Menu
     );
   }
   return items;
+}
+
+/** Delete after a click on a track's header: the chosen tracks go (one undo step); false if the
+ *  keys are on the clips. */
+export function deleteFocusedTracks(store: ProjectStore, ui: Pick<UiState, 'tracksFocused' | 'selectedTracks'>): boolean {
+  if (!ui.tracksFocused) return false;
+  const ids = [...ui.selectedTracks].filter(id => store.project.track(id));
+  if (ids.length) store.apply(removeTracks(ids));
+  return true;
+}
+
+/** The tracks a track's menu acts on: the chosen ones if the track is among them, otherwise only it. */
+export const menuTracks = (ui: UiState, t: Track): TrackId[] => (ui.selectedTracks.has(t.id) ? [...ui.selectedTracks] : [t.id]);
+
+/** The delete item of a track's menu: all the chosen tracks when the track is among them. */
+export function deleteTracksItem(ui: UiState, t: Track, apply: (e: Edit) => void): MenuAction {
+  const ids = menuTracks(ui, t);
+  const single = t instanceof GroupTrack ? 'Delete the group and its tracks' : 'Delete track';
+  return { label: ids.length > 1 ? `Delete the ${ids.length} tracks` : single, shortcut: KEY.delete, run: () => apply(removeTracks(ids)) };
 }
 
 /** The items for new tracks in a track's menu: after it (in its group) and, for a

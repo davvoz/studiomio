@@ -4,8 +4,8 @@ import { addMidiClip, groupTracks, setGroupFolded } from '../../src/store/edits'
 import { copyClips, pasteClips } from '../../src/store/clipboard';
 import { hitTest, TimelineGeometry } from '../../src/ui/timeline/geometry';
 import { planMove } from '../../src/ui/timeline/planning';
-import { groupSelectedTracks, groupToUngroup, ungroupSelectedTrack } from '../../src/ui/track-groups';
-import { UiState } from '../../src/ui/ui-state';
+import { deleteFocusedTracks, deleteTracksItem, groupSelectedTracks, groupToUngroup, ungroupSelectedTrack } from '../../src/ui/track-groups';
+import { clickTrack, UiState } from '../../src/ui/ui-state';
 import { setup } from '../helpers/fixtures';
 
 /** m0 [group: m1 m2] m3, all MIDI, with a 4-beat clip on m0. */
@@ -69,5 +69,47 @@ describe('choosing several tracks and Ctrl+G', () => {
     expect(ungroupSelectedTrack(r.store, ui)).toBe(true);
     expect(r.store.project.track(g)).toBeUndefined();
     expect(ui.track).toBe(t(1));
+  });
+
+  it('the delete item deletes all the chosen tracks in one undo step, or only the clicked one outside the selection', () => {
+    const r = rig();
+    const ui = new UiState();
+    const order = r.store.project.tracks.map(t => t.id);
+    const track = (id: TrackId) => r.store.project.track(id)!;
+    const apply = (e: Parameters<typeof r.store.apply>[0]) => r.store.apply(e);
+    ui.selectTrack(r.m0);
+    ui.extendTrackSelection(r.g, 'toggle', order);
+    ui.extendTrackSelection(r.m3, 'toggle', order);
+    const outside = deleteTracksItem(ui, track(r.m1), apply);
+    expect(outside.label).toBe('Delete track');
+    const item = deleteTracksItem(ui, track(r.m3), apply);
+    expect(item.label).toBe('Delete the 3 tracks');
+    item.run();
+    expect(r.store.project.tracks).toEqual([]); // the group took its tracks with it
+    expect(r.store.undoLabel).toBe('Delete tracks');
+    r.store.undo();
+    expect(r.store.project.tracks.map(t => t.id)).toEqual(order);
+  });
+
+  it('Delete after a click on track headers deletes those tracks; after a click on a clip or a lane it does not', () => {
+    const r = rig();
+    const ui = new UiState();
+    const order = () => r.store.project.visibleTracks.map(t => t.id);
+    const click = (id: TrackId, mods: Partial<MouseEvent> = {}) => clickTrack(ui, id, { button: 0, shiftKey: false, ctrlKey: false, metaKey: false, ...mods } as MouseEvent, order);
+    expect(deleteFocusedTracks(r.store, ui)).toBe(false);
+    click(r.m0);
+    click(r.m3, { ctrlKey: true });
+    expect(ui.tracksFocused).toBe(true);
+    ui.select([r.clip.id]); // a clip chosen: Delete is the clips' again
+    expect(deleteFocusedTracks(r.store, ui)).toBe(false);
+    click(r.m0);
+    click(r.m3, { ctrlKey: true });
+    ui.selectTrack(r.m1); // a click on a lane
+    expect(deleteFocusedTracks(r.store, ui)).toBe(false);
+    click(r.m0);
+    click(r.m3, { ctrlKey: true });
+    expect(deleteFocusedTracks(r.store, ui)).toBe(true);
+    expect(r.store.project.tracks.map(t => t.id)).toEqual([r.g, r.m1, r.m2]);
+    expect(r.store.undoLabel).toBe('Delete tracks');
   });
 });

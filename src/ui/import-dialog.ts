@@ -58,7 +58,7 @@ export async function chooseImport(source: Project, folderName: string): Promise
   linkGroups(source, tracks);
   const fx = source.masterEffects.length;
   const master = row('Master chain', `${count(fx, 'effect', 'effects')} · ${count(source.masterRacks.length, 'rack', 'racks')}`, null);
-  const clips = el<HTMLInputElement>('input', { type: 'checkbox' });
+  const clips = el<HTMLInputElement>('input', { type: 'checkbox', checked: true });
   const list = el('div', { className: 'import-list' },
     ...section('Tracks', [...tracks.values()]), ...section('Buses', [...buses.values()]), ...section('Master', fx ? [master] : []));
   const intro = el('p', { textContent: `What to bring from "${folderName}" (${source.tempo.bpm} BPM) into this project, with devices, racks, mixer and sends.` });

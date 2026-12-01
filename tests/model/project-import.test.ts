@@ -77,12 +77,12 @@ describe('what is taken from another project', () => {
 });
 
 describe('merging into this project', () => {
-  it('into a copy of the same project: new ids, references that follow, fewer scenes', () => {
+  it('into a copy of the same project: new ids, references that follow, the missing scenes added', () => {
     const s = source();
     const target = s.project.removingScene(s.project.scenes[3].id);
     const all = choice([s.kick, s.group, s.bus], { clips: true, master: true });
     const part = withFreshIds(importPart(s.project, all)!, s.ids);
-    const merged = mergingImport(target, part);
+    const merged = mergingImport(target, part, s.ids);
 
     expect(merged.tracks).toHaveLength(8);
     expect(merged.buses).toHaveLength(2);
@@ -96,9 +96,18 @@ describe('merging into this project', () => {
     const rack = pad.racks[0];
     expect(rack.devices).toEqual(pad.effects.map(e => e.id));
     expect(rack.macros[0].mappings[0].device).toBe(pad.effects[0].id);
-    // the slot of the fourth scene doesn't exist here: only the timeline clip arrives
-    expect(kick.slots).toEqual([null, null, null]);
-    expect(kick.clips).toHaveLength(1);
+    // the fourth scene was missing here: it's added, with its name, so the session clip arrives too
+    expect(merged.scenes.map(x => x.name)).toEqual(s.project.scenes.map(x => x.name));
+    expect(merged.scenes[3].id).not.toBe(s.project.scenes[3].id);
+    expect(kick.slots.map(c => c !== null)).toEqual([false, false, false, true]);
+    expect(kick.clips).toHaveLength(2);
     expect(merged.usedSampleIds()).toEqual(new Set(merged.samples.map(x => x.id)));
+  });
+
+  it('no session clips past the last scene: the scenes stay those of this project', () => {
+    const s = source();
+    const target = s.project.removingScene(s.project.scenes[3].id);
+    const part = withFreshIds(importPart(s.project, choice([s.bass], { clips: true }))!, s.ids);
+    expect(mergingImport(target, part, s.ids).scenes).toEqual(target.scenes);
   });
 });

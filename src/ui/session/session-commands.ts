@@ -9,6 +9,7 @@ import { copySlotClips, pasteSlots, pasteToSlot, type Clipboard } from '../../st
 import type { Edit, ProjectStore } from '../../store/project-store';
 import { captureScene, clearSlots, duplicateSlots, newSlotMidiClip, type SlotRef } from '../../store/session-edits';
 import type { Binding } from '../keymap';
+import { deleteFocusedTracks } from '../track-groups';
 import type { UiState } from '../ui-state';
 import { belowBlock, type SlotSelection } from './slot-selection';
 
@@ -26,7 +27,7 @@ export interface SessionCommandDeps {
   readonly engine: Pick<PlaybackEngine, 'launchSlot' | 'launchScene' | 'playingClips'>;
   readonly clipboard: Clipboard;
   readonly recorder: SlotRecorder;
-  readonly ui: Pick<UiState, 'keyboardTracks' | 'toggleKeyboardTrack' | 'editedClip'>;
+  readonly ui: Pick<UiState, 'keyboardTracks' | 'toggleKeyboardTrack' | 'editedClip' | 'tracksFocused' | 'selectedTracks'>;
   openClip(ref: ClipRef): void;
   /** Puts the clipboard's devices on the chosen track. */
   pasteDevices(): void;
@@ -102,6 +103,11 @@ export class SessionCommands {
     const clip = this.deps.store.project.track(ref.track)?.slots[ref.slot];
     if (!open || !clip || (open.kind === 'slot' && open.clip === clip.id)) return;
     this.openSlot(ref);
+  }
+
+  /** Delete: the chosen tracks after a click on a column's header, otherwise the chosen slots' clips. */
+  deleteSelected(): void {
+    if (!deleteFocusedTracks(this.deps.store, this.deps.ui)) this.clearSelected();
   }
 
   clearSelected(): void {
@@ -184,8 +190,8 @@ export const SESSION_KEYS: readonly Binding<SessionControls>[] = [
   { key: 'arrowright', shift: true, run: c => c.selection.extend(1, 0) },
   { key: 'a', ctrl: true, run: c => c.selection.selectAll() },
   { key: 'enter', run: c => c.commands.launchSelected() },
-  { key: 'delete', run: c => c.commands.clearSelected() },
-  { key: 'backspace', run: c => c.commands.clearSelected() },
+  { key: 'delete', run: c => c.commands.deleteSelected() },
+  { key: 'backspace', run: c => c.commands.deleteSelected() },
   { key: 'd', ctrl: true, run: c => c.commands.duplicateSelected() },
   { key: 'i', ctrl: true, shift: true, run: c => c.commands.captureAndInsertScene() },
   { key: 'c', ctrl: true, run: c => c.commands.copySelected() },

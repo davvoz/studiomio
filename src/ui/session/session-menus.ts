@@ -13,7 +13,7 @@ import type { ProjectStore } from '../../store/project-store';
 import { deleteScene, duplicateScene, insertScene, setSceneColor, type SlotRef } from '../../store/session-edits';
 import { KEY, SEPARATOR, type MenuItem } from '../context-menu';
 import { addEffectItems } from '../mixer-controls';
-import { groupMenuItems, newTrackHereItems } from '../track-groups';
+import { deleteTracksItem, groupMenuItems, newTrackHereItems } from '../track-groups';
 import type { UiState } from '../ui-state';
 import type { SessionCommands, SlotRecorder } from './session-commands';
 import type { SlotSelection } from './slot-selection';
@@ -146,7 +146,7 @@ export function trackHeadMenu(d: SessionMenuDeps, t: Track, rename: () => void):
     SEPARATOR,
     ...groupMenuItems(d.store, d.ui, t),
     SEPARATOR,
-    { label: t instanceof GroupTrack ? 'Delete the group and its tracks' : 'Delete track', run: () => d.commands.apply(removeTrack(t.id)) },
+    deleteTracksItem(d.ui, t, e => d.commands.apply(e)),
     SEPARATOR,
     ...newTrackHereItems(d.store, t),
   ];
