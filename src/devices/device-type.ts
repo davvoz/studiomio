@@ -33,6 +33,9 @@ export interface DeviceType {
   readonly modulator?: boolean;
   /** For whoever works on notes and not on sound (the Arpeggiator): only makes sense on a MIDI track. */
   readonly notes?: boolean;
+  /** For the analysers (Spectrum, Tuner): they listen to the sound and let it through as it is, with no
+   *  DSP engine; their parameters only change what the panel shows. */
+  readonly analysis?: boolean;
 }
 
 /** The parameter values a preset of `t` doesn't change, among `params`. */

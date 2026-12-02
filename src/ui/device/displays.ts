@@ -19,6 +19,8 @@ import { ModulatorDisplay } from './modulators/modulator-display';
 import { snareDisplay } from './snare/snare-display';
 import { PrismaDisplay } from './prisma/prisma-display';
 import { SamplerDisplay } from './sampler/sampler-display';
+import { SpectrumDisplay } from './spectrum/spectrum-display';
+import { TunerDisplay } from './tuner/tuner-display';
 import { WavetableDisplay } from './wavetable/wavetable-display';
 
 /** The spectrum of the sound entering an effect and of the one leaving it, in dB per frequency
@@ -29,6 +31,10 @@ export interface SpectrumTap {
   readonly binCount: number;
   /** Fills `pre` and `post` (binCount long); false if the effect isn't playing. */
   read(pre: Float32Array<ArrayBuffer>, post: Float32Array<ArrayBuffer>): boolean;
+  /** How many samples `readWave` gives: the size of the FFT. */
+  readonly waveLength: number;
+  /** Fills `out` (waveLength long) with the latest samples leaving the effect; false if it isn't playing. */
+  readWave(out: Float32Array<ArrayBuffer>): boolean;
   dispose(): void;
 }
 
@@ -112,6 +118,8 @@ export const NO_SPECTRUM: SpectrumTap = {
   sampleRate: 48000,
   binCount: 0,
   read: () => false,
+  waveLength: 0,
+  readWave: () => false,
   dispose() {
     // Intentionally no-op: this tap owns no resources.
   },
@@ -142,6 +150,8 @@ export const DEVICE_DISPLAYS: Readonly<Record<string, DisplayFactory>> = {
   compressor: ctx => new DynamicsDisplay(ctx, COMPRESSOR_GRAPH),
   'noise-gate': ctx => new DynamicsDisplay(ctx, NOISE_GATE_GRAPH),
   drive: ctx => new DriveDisplay(ctx),
+  spectrum: ctx => new SpectrumDisplay(ctx),
+  tuner: ctx => new TunerDisplay(ctx),
   gate: ctx => new GateDisplay(ctx),
   drums: ctx => new DrumDisplay(ctx),
   kick: kickDisplay,

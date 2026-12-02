@@ -278,6 +278,19 @@ describe('WorkletEffects', () => {
     expect(fx.sidechain).toBeUndefined();
   });
 
+  it.each(['spectrum', 'tuner'])('the %s analyser lets the sound through with no processor, listened from its input', async type => {
+    const { ctx, host } = make();
+    const fx = host.create(asGraph(ctx), effect(type), 120);
+    await flush();
+    expect(FakeWorkletNode.created).toEqual([]);
+    const input = fx.input as unknown as FakeNode;
+    expect(input.links).toEqual([fx.output]);
+    expect(fx.monitor).toEqual({ pre: input, post: input });
+    fx.update(effect(type, { params: { range: 2 } as any }));
+    fx.dispose();
+    expect(input.links).toEqual([]);
+  });
+
   it('types with sidechain get a second input wired from the sidechain node', async () => {
     const { worklet, ctx, host } = make();
     await worklet.prepare(asGraph(ctx));

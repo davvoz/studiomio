@@ -16,6 +16,7 @@ import type { SampleData } from '../devices/dsp/core';
 import type { DeviceSamples, EffectSettings, InstrumentSettings } from '../model/device';
 import type { AudioGraph } from './audio-graph';
 import type { DynamicsListener, Effect, EffectHost, EffectMonitor } from './effect-chain';
+import { ListeningEffect } from './listening-effect';
 import type { Meter, MeterHost, MeterReading } from './meters';
 import type { DeviceModulation } from './modulation';
 import type { Instrument, InstrumentHost } from './players/instrument';
@@ -433,6 +434,7 @@ export class WorkletEffects implements EffectHost {
   constructor(private readonly worklet: DeviceWorklet) {}
 
   create(graph: AudioGraph, settings: EffectSettings, bpm: number): Effect {
+    if (effectType(settings.type)?.analysis) return new ListeningEffect(graph, settings);
     const c = this.context(graph);
     const effect: WorkletEffect = new WorkletEffect(
       contextOf(graph), settings, bpm, c.transport, () => c.effects.delete(effect),

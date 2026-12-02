@@ -6,6 +6,14 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Added
+- Spectrum, an analyser like Live's: the spectrum of the sound passing through it on a 20 Hz – 20 kHz
+  scale. With the mouse over the graph it says the frequency, the nearest note with the cents off and
+  the level there. Range, tilt, average and a peak line (double click clears it).
+- Tuner: the note playing, a needle on a ±50 cents scale (green when in tune) and the frequency, with
+  the reference A from 410 to 480 Hz. One note at a time: chords and drums show nothing.
+- Both let the sound through unchanged and cost nothing to the audio: they're in Audio effects.
+
 ## [0.3.79] - 2026-12-01
 
 ### Fixed

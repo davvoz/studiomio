@@ -1,4 +1,4 @@
-/* The spectrum of a playing effect: two AnalyserNodes (the browser's native FFT) connected
+/* The spectrum (and the wave) of a playing effect: two AnalyserNodes (the browser's native FFT) connected
  * to the effect's listening points, before and after. If the effect is recreated (chain
  * rebuilt) the connection is redone by itself at the next read. */
 import type { EffectMonitor } from '../engine/effect-chain';
@@ -9,6 +9,7 @@ const FFT_SIZE = 8192;
 export class EffectSpectrum implements SpectrumTap {
   readonly sampleRate: number;
   readonly binCount = FFT_SIZE / 2;
+  readonly waveLength = FFT_SIZE;
   private readonly pre: AnalyserNode;
   private readonly post: AnalyserNode;
   private monitor: EffectMonitor | null = null;
@@ -26,6 +27,14 @@ export class EffectSpectrum implements SpectrumTap {
     if (!m) return false;
     this.pre.getFloatFrequencyData(pre);
     this.post.getFloatFrequencyData(post);
+    return true;
+  }
+
+  readWave(out: Float32Array<ArrayBuffer>): boolean {
+    const m = this.find();
+    if (m !== this.monitor) this.attach(m);
+    if (!m) return false;
+    this.post.getFloatTimeDomainData(out);
     return true;
   }
 

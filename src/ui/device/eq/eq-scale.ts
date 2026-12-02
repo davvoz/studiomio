@@ -11,7 +11,13 @@ const TILT_DB_PER_OCTAVE = 4.5;
 
 const LOG_SPAN = Math.log(MAX_FREQ / MIN_FREQ);
 
-export class EqScale {
+/** A horizontal frequency scale `width` pixels wide. */
+export interface FreqAxis {
+  readonly width: number;
+  xToFreq(x: number): number;
+}
+
+export class EqScale implements FreqAxis {
   constructor(readonly width: number, readonly height: number, readonly range: number = MAX_GAIN) {}
 
   freqToX(freq: number): number {
@@ -48,7 +54,7 @@ export const FREQ_GRID: readonly (readonly [freq: number, label: string])[] = [
 /** The spectrum's value for each pixel column: where a column covers several FFT bands
  *  (high frequencies) it takes the strongest, where it covers less than one (low) it interpolates.
  *  `bins` in dB, as the AnalyserNode gives them; `out` has one entry per column. */
-export function spectrumColumns(bins: Float32Array, sampleRate: number, scale: EqScale, out: Float32Array): void {
+export function spectrumColumns(bins: Float32Array, sampleRate: number, scale: FreqAxis, out: Float32Array): void {
   const binHz = sampleRate / (2 * bins.length);
   const columns = out.length, step = scale.width / columns;
   for (let c = 0; c < columns; c++) {

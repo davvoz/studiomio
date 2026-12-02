@@ -426,7 +426,7 @@ button.keyboard.on { background: var(--keys); border-color: var(--keys); color: 
 /* ---------------------------------------------------------------- EQ */
 /* graphic panels (EQ, Drive) fill the device's height: the graph takes the
  * space left above the controls, in the chain as inside a rack */
-.device-sections:has(> .eq-display, > .drive-display, > .gate-display, > .dynamics-display) { flex: 1 0 auto; flex-wrap: nowrap; }
+.device-sections:has(> .eq-display, > .drive-display, > .gate-display, > .dynamics-display, > .spectrum-display, > .tuner-display) { flex: 1 0 auto; flex-wrap: nowrap; }
 .eq-display { display: flex; flex-direction: column; gap: 6px; }
 .eq-graph { display: block; width: 600px; flex: 1 1 0; min-height: 120px; border-radius: 6px; border: 1px solid var(--line); cursor: crosshair; touch-action: none; }
 .device-panel.off .eq-graph { opacity: .6; }
@@ -623,6 +623,12 @@ input[type=range].vertical { writing-mode: vertical-lr; direction: rtl; width: 2
 .dynamics-display, .dynamics-controls { display: contents; }
 .dynamics-graph { display: block; grid-row: 1 / -1; align-self: stretch; width: 176px; min-height: 90px; border-radius: 6px; border: 1px solid var(--line); cursor: ew-resize; touch-action: none; }
 .device-panel.off .dynamics-graph { opacity: .6; }
+/* the analysers: Spectrum (graph with the readout under the mouse) and Tuner */
+.spectrum-display, .tuner-display { display: flex; flex-direction: column; gap: 6px; }
+.spectrum-graph { display: block; width: 600px; flex: 1 1 0; min-height: 120px; border-radius: 6px; border: 1px solid var(--line); cursor: crosshair; touch-action: none; }
+.tuner-meter { display: block; width: 300px; flex: 1 1 0; min-height: 120px; border-radius: 6px; border: 1px solid var(--line); }
+.device-panel.off .spectrum-graph, .device-panel.off .tuner-meter { opacity: .6; }
+.spectrum-controls, .tuner-controls { display: flex; align-items: flex-start; gap: 2px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 3px 6px; align-self: flex-start; }
 .drive-display { display: flex; flex-direction: column; gap: 6px; }
 .drive-top { display: flex; gap: 6px; flex: 1 1 0; min-height: 90px; }
 .drive-curve { display: block; width: 150px; border-radius: 6px; border: 1px solid var(--line); }

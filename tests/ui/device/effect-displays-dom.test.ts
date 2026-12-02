@@ -7,6 +7,7 @@ import { stepParam } from '../../../src/devices/effects/gate/gate';
 import { effectType } from '../../../src/devices/registry';
 import { LFO_SHAPE, pointsOf } from '../../../src/devices/instruments/prisma/shapes';
 import { EqScale } from '../../../src/ui/device/eq/eq-scale';
+import { SpectrumScale } from '../../../src/ui/device/spectrum/spectrum-scale';
 import type { DynamicsReading, SpectrumTap } from '../../../src/ui/device/displays';
 import { button, choose, drag, menuLabels, mouse, pick, sizeCanvases, wheel } from '../../helpers/browser';
 import { openChain, type ChainOptions } from '../../helpers/device-chain';
@@ -31,15 +32,19 @@ function effect(type: string, o: ChainOptions = {}) {
   return { ...c, values, canvas, drawn: (selector: string) => texts(c.canvases.of(canvas(selector))) };
 }
 
-/** A spectrum loud at the band `bin`, until `playing` is turned off. */
+/** A spectrum loud at band 20 (937.5 Hz), and a wave of `tap.freq` Hz, until `playing` is turned off. */
 function spectrum() {
-  const tap = { playing: true, disposed: false };
+  const tap = { playing: true, disposed: false, freq: 440 };
   const source: SpectrumTap = {
-    sampleRate: 48000, binCount: 512,
+    sampleRate: 48000, binCount: 512, waveLength: 8192,
     read: (pre, post) => {
       pre.fill(-90);
       post.fill(-90);
       pre[20] = post[20] = -12;
+      return tap.playing;
+    },
+    readWave: out => {
+      for (let i = 0; i < out.length; i++) out[i] = 0.5 * Math.sin((2 * Math.PI * tap.freq * i) / 48000);
       return tap.playing;
     },
     dispose: () => { tap.disposed = true; },
@@ -387,6 +392,76 @@ describe('the Envelope', () => {
     canvas.dispatchEvent(mouse('dblclick', ...dot));
     expect(curves()).toContain(0);
     drag(canvas, [[W - 1, 2], [10, 10]]);
+  });
+});
+
+describe('the Spectrum', () => {
+  const x = (freq: number) => new SpectrumScale(W, H, 90, 0).freqToX(freq);
+
+  it('under the mouse it says the frequency, the note and the level heard there', () => {
+    const { source } = spectrum();
+    const c = effect('spectrum', { spectrum: source });
+    const graph = c.canvas('.spectrum-graph');
+    graph.dispatchEvent(pointer('pointermove', x(440), H / 2));
+    c.frames.run(30);
+    expect(c.drawn('.spectrum-graph').some(t => t.startsWith('440 Hz · A3 0 ct'))).toBe(true);
+    graph.dispatchEvent(pointer('pointermove', x(937.5), H / 2));
+    c.frames.run();
+    expect(c.drawn('.spectrum-graph').some(t => t.startsWith('938 Hz · A#4 +10 ct · -12.0 dB'))).toBe(true);
+    graph.dispatchEvent(pointer('pointermove', x(55), H / 2));
+    c.frames.run();
+    expect(c.drawn('.spectrum-graph').some(t => t.startsWith('55.0 Hz · A0 0 ct'))).toBe(true);
+  });
+
+  it('the range changes the dB scale; still and silent it isn\'t redrawn; closed, it lets the sound go', () => {
+    const { tap, source } = spectrum();
+    const c = effect('spectrum', { spectrum: source });
+    expect(c.drawn('.spectrum-graph')).toContain('-84');
+    button(c.q('.spectrum-controls'), '120 dB').click();
+    c.frames.run();
+    expect(c.values().range).toBe(2);
+    expect(c.drawn('.spectrum-graph')).toContain('-96');
+    tap.playing = false;
+    c.frames.run(60);
+    expect(c.drawn('.spectrum-graph').some(t => t.startsWith('Spectrum of the sound'))).toBe(true);
+    const g = c.canvases.of(c.canvas('.spectrum-graph')), n = g.drawn.length;
+    c.frames.run(3);
+    expect(g.drawn).toHaveLength(n);
+    c.store.undo();
+    c.store.undo();
+    c.frames.run();
+    expect(tap.disposed).toBe(true);
+  });
+});
+
+describe('the Tuner', () => {
+  it('says the note playing, its frequency and how far it is from the reference', () => {
+    const { tap, source } = spectrum();
+    const c = effect('tuner', { spectrum: source });
+    c.frames.run(4);
+    expect(c.drawn('.tuner-meter')).toEqual(expect.arrayContaining(['A3', '440 Hz', '0 ct']));
+    tap.freq = 82.41;
+    c.frames.run(12);
+    expect(c.drawn('.tuner-meter')).toEqual(expect.arrayContaining(['E1', '82.4 Hz']));
+    const knob = c.q<HTMLElement>('.knob[data-param="reference"]');
+    knob.dispatchEvent(wheel(0, 0, -100));
+    const ref = c.values().reference;
+    expect(ref).toBeGreaterThan(440);
+    tap.freq = 440;
+    c.frames.run(12);
+    expect(c.drawn('.tuner-meter')).toContain(`−${Math.round(1200 * Math.log2(ref / 440))} ct`);
+  });
+
+  it('when the note stops it waits for the next one; closed, it lets the sound go', () => {
+    const { tap, source } = spectrum();
+    const c = effect('tuner', { spectrum: source });
+    c.frames.run(4);
+    tap.playing = false;
+    c.frames.run(40);
+    expect(c.drawn('.tuner-meter')).toEqual(expect.arrayContaining(['—', 'Play one note at a time']));
+    c.store.undo();
+    c.frames.run();
+    expect(tap.disposed).toBe(true);
   });
 });
 

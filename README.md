@@ -100,7 +100,7 @@ Up to eight targets each, adding up with the clips' curves and with each other.
 
 ## The sound
 
-Nine instruments, 22 audio effects, two modulators and an arpeggiator, with more than 400 factory presets.
+Nine instruments, 22 audio effects, two analysers, two modulators and an arpeggiator, with more than 400 factory presets.
 
 <img src="docs/readme/prisma.png" width="100%" alt="Prisma, the modulators page: envelopes and drawable LFOs, with the modulation sources along the top.">
 
@@ -133,6 +133,7 @@ transposed onto it, with density, scale, accents and slide.
 | **Tone and drive** | EQ, eight bands · Auto Filter · Drive, six curves · Clipper · Redux |
 | **Movement** | Auto Pan · Chorus · Phaser · Pitch Shifter · Spectral Resonator · Stereo |
 | **Time and performance** | Delay · Reverb · Beat Repeat · Trance Gate · Tape Stop · Reverse |
+| **Analysis** | Spectrum with the note under the mouse · Tuner |
 
 The graphs aren't decoration: the EQ's curve uses the same maths as its sound, and the drums draw the hit they play.
 
