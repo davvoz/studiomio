@@ -370,6 +370,17 @@ export class PlaybackEngine {
     this.events.emit('session');
   }
 
+  /** Where Play starts from and Stop goes back to (Live's insert marker). */
+  get start(): Beats {
+    return this.cursor;
+  }
+
+  /** Moves the start point without touching the playback: stopped, the playhead goes there; while
+   *  playing it goes on, and Stop comes back here. */
+  setStart(beat: Beats): void {
+    this.cursor = Math.max(0, beat);
+  }
+
   /** Moves the playhead; if it's playing it continues from there. */
   seek(beat: Beats): void {
     this.cursor = Math.max(0, beat);

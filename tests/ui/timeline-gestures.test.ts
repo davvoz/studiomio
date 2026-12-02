@@ -23,15 +23,15 @@ function harness(step: number | null = null) {
     t.placing({ id: ids.next('placement') as PlacementId, start: 0, length: 8, offset: 0, clip: AudioClip.fromSample(ids.next('clip'), sample, '#fff') }, ids))));
   s.store.apply(addMidiClip(s.track(1), 0, 8));
   s.store.apply(addMidiClip(s.track(1), 16, 4));
-  const ui = new UiState(), seeks: number[] = [];
+  const ui = new UiState(), seeks: number[] = [], starts: number[] = [];
   let invalidated = 0;
   const host: GestureHost = {
     store: s.store, ui, geo: new TimelineGeometry(20, 0, 0, 60),
-    snapStep: p => (p.alt ? null : step), seek: b => seeks.push(b), invalidate: () => { invalidated++; },
+    snapStep: p => (p.alt ? null : step), seek: b => seeks.push(b), placeStart: b => starts.push(b), invalidate: () => { invalidated++; },
   };
   const clips = (t: number) => s.store.project.track(s.track(t))!.arrangement;
   const hit = (x: number, y: number) => hitTest(s.store.project, host.geo, x, y) as Extract<Hit, { kind: 'clip' }>;
-  return { ...s, ui, host, seeks, clips, hit, get invalidated() { return invalidated; } };
+  return { ...s, ui, host, seeks, starts, clips, hit, get invalidated() { return invalidated; } };
 }
 
 const at = (x: number, y: number, mods: Partial<Pointer> = {}): Pointer => ({ x, y, shift: false, alt: false, ctrl: false, ...mods });
@@ -54,6 +54,19 @@ describe('moving clips', () => {
     expect(ctx.calls).toContain('fill');
     g.end();
     expect(h.clips(1).map(pl => pl.start)).toEqual([4, 16]);
+    expect(h.starts).toEqual([0]); // only the click places the start, at the clip's beginning
+    expect(h.seeks).toEqual([]);
+  });
+
+  it("a click on a clip starts Play from its beginning, inside a selected range from the range's; Shift doesn't move it", () => {
+    const h = harness();
+    new MoveClipsGesture(h.host, h.hit(370, 90), at(370, 90)).end();
+    expect(h.starts).toEqual([16]);
+    new MoveClipsGesture(h.host, h.hit(40, 90), at(40, 90, { shift: true })).end();
+    expect(h.starts).toEqual([16]);
+    h.ui.select([h.clips(1)[0].id], { start: 2, end: 4 });
+    new MoveClipsGesture(h.host, h.hit(60, 90), at(60, 90)).end();
+    expect(h.starts).toEqual([16, 2]);
   });
 
   it('Ctrl copies onto another track and selects the copy; Shift adds to the selection', () => {
@@ -177,6 +190,17 @@ describe('box selection', () => {
     click.end(at(10, 70));
     click.cancel();
     expect(h.ui.selection.size).toBe(0);
+    // Play starts from the box's beginning, from a click (on the grid), not after Shift
+    expect(h.starts).toEqual([1, 1]);
+  });
+
+  it('a click on the grid places the start there, snapped; Alt frees it', () => {
+    const h = harness(1);
+    new MarqueeGesture(h.host, at(95, 100)).end(at(95, 100));
+    new MarqueeGesture(h.host, at(95, 100)).end(at(95, 100, { alt: true }));
+    new MarqueeGesture(h.host, at(-30, 300)).end(at(-30, 300));
+    expect(h.starts).toEqual([5, 4.75, 0]);
+    expect(h.seeks).toEqual([]);
   });
 
   it('a box around whole clips selects them without a range', () => {
@@ -185,6 +209,7 @@ describe('box selection', () => {
     g.end(at(500, 10));
     expect(h.ui.selection.size).toBe(3);
     expect(h.ui.range).toBeNull();
+    expect(h.starts).toEqual([0]);
   });
 });
 

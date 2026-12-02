@@ -108,6 +108,11 @@ export class ArrangementView implements GestureHost {
     this.invalidate();
   }
 
+  placeStart(beat: Beats): void {
+    this.deps.engine.setStart(beat);
+    this.invalidate();
+  }
+
   invalidate(): void {
     this.dirty = true;
   }
@@ -156,7 +161,7 @@ export class ArrangementView implements GestureHost {
     o.g.clearRect(0, 0, o.width, o.height);
     this.gesture?.paint(o.g, this.geo);
     this.paintRecording(o.g);
-    paintPlayhead(o.g, this.geo, o.height, engine.position, engine.playing ? engine.position : null);
+    paintPlayhead(o.g, this.geo, o.height, engine.start, engine.playing ? engine.position : null);
   }
 
   /** The take being recorded: a red clip growing on the armed tracks (and those that got notes). */

@@ -23,6 +23,8 @@ export interface GestureHost {
   /** Snap step for this pointer, or null if snapping is off. */
   snapStep(p: Pointer): Beats | null;
   seek(beat: Beats): void;
+  /** Moves the point Play starts from, without interrupting the playback (a click on the grid). */
+  placeStart(beat: Beats): void;
   invalidate(): void;
 }
 
@@ -49,7 +51,8 @@ const snapped = (host: GestureHost, p: Pointer, beat: Beats) => {
 
 /** Dragging clips: moves (or copies, with Ctrl) the whole selection, also onto other tracks.
  *  If the selected time range is grabbed, as in Live the clips are split at its edges and
- *  only that is moved: the split is visible right away, but enters the project only on release. */
+ *  only that is moved: the split is visible right away, but enters the project only on release.
+ *  A click selects the clip and Play starts from its beginning (from the range's, inside one). */
 export class MoveClipsGesture implements Gesture {
   readonly cursor = 'grabbing';
   private plan: Relocation[] = [];
@@ -97,8 +100,7 @@ export class MoveClipsGesture implements Gesture {
 
   end(): void {
     const { host, source } = this;
-    // a click just selects: the cursor moves only from the ruler, playback isn't interrupted
-    if (!this.moved) return;
+    if (!this.moved) return this.clicked();
     const changed = this.plan.some(m => m.copy || m.to !== m.track || m.start !== source.track(m.track)?.placement(m.id)?.start);
     // back at the starting point the range doesn't detach
     if (!changed || host.store.project !== this.base) return host.invalidate();
@@ -122,6 +124,13 @@ export class MoveClipsGesture implements Gesture {
       const pl = project.track(m.track)?.placement(m.id);
       if (pl) paintGhost(g, geo, index.get(m.to)!, m.start, m.start + pl.length, pl.clip.color);
     }
+  }
+
+  /** A click without dragging: Play starts from the clip (Shift only changes the selection). */
+  private clicked(): void {
+    if (this.origin.shift) return;
+    this.host.placeStart(this.range?.start ?? this.hit.placement.start);
+    this.host.invalidate();
   }
 
   /** At the start of the drag: the clips to move (the pieces of the range, if any). */
@@ -222,7 +231,8 @@ export class FadeGesture implements Gesture {
 
 /** Dragging in empty space: box selection, with the edges on the grid. If the box takes
  *  the clips only partly, that time range stays selected (as in Live): dragging it
- *  detaches it from the clip. A click without dragging removes the selection (the cursor moves only from the ruler). */
+ *  detaches it from the clip. Play then starts from the box's beginning. A click without dragging
+ *  removes the selection and Play starts from there (on the grid); with Shift it does nothing. */
 export class MarqueeGesture implements Gesture {
   readonly cursor = 'crosshair';
   readonly hidden = NONE;
@@ -239,8 +249,13 @@ export class MarqueeGesture implements Gesture {
 
   end(p: Pointer): void {
     this.current = p;
-    if (this.dragged) this.selectBox();
-    else if (!p.shift) this.host.ui.select([]);
+    if (this.dragged) {
+      this.selectBox();
+      this.host.placeStart(this.span().start);
+    } else if (!p.shift) {
+      this.host.ui.select([]);
+      this.host.placeStart(snapped(this.host, p, this.host.geo.xToBeat(p.x)));
+    }
     this.host.invalidate();
   }
 

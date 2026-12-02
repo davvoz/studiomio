@@ -354,6 +354,25 @@ describe('PlaybackEngine: MIDI and metronome', () => {
     expect(r.effects.anchors.at(-1)).toBeNull();
   });
 
+  it('the start point moves without interrupting the playback; Stop goes back to it and Play starts there', async () => {
+    const r = await rig();
+    r.engine.setStart(-3);
+    expect([r.engine.start, r.engine.position]).toEqual([0, 0]);
+    r.engine.setStart(2);
+    expect(r.engine.position).toBe(2);
+    r.engine.play();
+    r.runUntil(1);
+    const anchors = r.effects.anchors.length, at = r.engine.position;
+    r.engine.setStart(6);
+    expect(r.effects.anchors).toHaveLength(anchors); // nothing rescheduled: it keeps playing
+    expect(r.engine.position).toBe(at);
+    expect(r.engine.start).toBe(6);
+    r.engine.stop();
+    expect(r.engine.position).toBe(6);
+    r.engine.play();
+    expect(r.effects.anchors.at(-1)).toMatchObject({ beat: 6 });
+  });
+
   it('metronome: a click per beat, accent on the first of the bar', async () => {
     const r = await rig();
     r.engine.metronomeOn = true;

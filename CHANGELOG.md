@@ -6,6 +6,12 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Changed
+- Where Play starts from in the arrangement, as in Live: a click on a clip puts it at the clip's beginning
+  (inside a selected range, at the range's), a click on the grid puts it there (snapped), a box
+  selection at its beginning. Not only from the ruler any more. While playing the playback goes on: the
+  thin line shows the new start, and Stop goes back to it.
+
 ## [0.3.80] - 2026-12-02
 
 ### Added
