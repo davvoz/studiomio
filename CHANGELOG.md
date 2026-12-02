@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.81] - 2026-12-02
+
 ### Changed
 - Where Play starts from in the arrangement, as in Live: a click on a clip puts it at the clip's beginning
   (inside a selected range, at the range's), a click on the grid puts it there (snapped), a box
