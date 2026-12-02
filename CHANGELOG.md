@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.80] - 2026-12-02
+
 ### Added
 - Spectrum, an analyser like Live's: the spectrum of the sound passing through it on a 20 Hz – 20 kHz
   scale. With the mouse over the graph it says the frequency, the nearest note with the cents off and
