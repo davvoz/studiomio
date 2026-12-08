@@ -518,6 +518,23 @@ describe('PlaybackEngine: transpose curve while playing', () => {
       expect(r.far()).toBe(0);
     }
   });
+
+  it('a tempo change: each new render announces itself once, however many times it was asked for while computing', async () => {
+    const r = await ramp(24);
+    r.engine.play(0);
+    r.runUntil(0.5);
+    let ready = 0;
+    r.clips.on('ready', () => ready++);
+    r.store.apply(setTempo(110));
+    // the renders at the new tempo are computing: every tick asks again for the missing semitones
+    r.runUntil(1.5);
+    const before = r.graph.sources.length;
+    await r.clips.prepare(r.store.project);
+    await new Promise(done => setTimeout(done));
+    // one per render (the clip and its 24 semitones), not one per request: each one reschedules the track
+    expect(ready).toBeLessThanOrEqual(25);
+    expect(r.graph.sources.length - before).toBeLessThan(200);
+  });
 });
 
 describe('PlaybackEngine: what is heard (recording onto the timeline)', () => {

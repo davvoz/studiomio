@@ -48,6 +48,10 @@ export class ClipAudio implements PlayableProvider {
   /** Each clip's last ready render and the tempo it was made at: it plays in place of the
    *  new one until it arrives (changing the tempo doesn't interrupt the audio). */
   private readonly last = new Map<ClipId, { readonly playable: Playable; readonly tempo: TempoMap; readonly sample: SampleId }>();
+  /** The renders already awaited: each one announces itself once when it arrives. Every scheduling
+   *  asks again for the missing audio, and a listener per request made each arrival fire thousands
+   *  of reschedulings, each one asking again (a tempo change with a transpose curve froze the app). */
+  private readonly awaited = new Set<string>();
   private readonly events = new Emitter<ClipAudioEvents>();
 
   constructor(
@@ -122,16 +126,29 @@ export class ClipAudio implements PlayableProvider {
     if (!j) return null;
     const channels = this.renders.get(j.key);
     if (!channels) {
-      this.renders.ensure(j.key, j.sample.id, j.render.job, shift ? `${clip.id}|${shift}` : clip.id).then(
-        () => this.events.emit('ready'),
-        err => { if (!(err instanceof SupersededError)) this.events.emit('error', clip, err); },
-      );
+      this.await(clip, j, shift);
       // the curve's semitones have no substitute: they arrive quickly and get rescheduled
       return shift ? null : this.standIn(clip, j.tempo);
     }
     const playable = { buffer: this.renderedBuffer(channels, audio.sampleRate), startBeat: j.render.startBeat, rate: 1 };
     if (!shift) this.last.set(clip.id, { playable, tempo: j.tempo, sample: clip.sample });
     return playable;
+  }
+
+  /** Requests the render and, the first time it's asked for, announces its arrival (or its error). */
+  private await(clip: AudioClip, j: { readonly key: string; readonly sample: SampleRef; readonly render: ClipRender }, shift: number): void {
+    if (this.awaited.has(j.key)) return;
+    this.awaited.add(j.key);
+    this.renders.ensure(j.key, j.sample.id, j.render.job, shift ? `${clip.id}|${shift}` : clip.id).then(
+      () => {
+        this.awaited.delete(j.key);
+        this.events.emit('ready');
+      },
+      err => {
+        this.awaited.delete(j.key);
+        if (!(err instanceof SupersededError)) this.events.emit('error', clip, err);
+      },
+    );
   }
 
   /** While the new render is being computed: the clip's last ready one, read faster or slower
