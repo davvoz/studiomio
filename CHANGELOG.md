@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.82] - 2026-12-08
+
 ### Fixed
 - Changing the tempo while the arrangement played could freeze the app for many seconds, with audio
   clips that have a transpose curve: each new render, once ready, rescheduled the track thousands of
