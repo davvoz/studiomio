@@ -6,6 +6,10 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Fixed
+- Ctrl+D in the arrangement didn't duplicate the clips of a group: a box selection on a group's row now
+  takes the clips of its tracks, folded too, and the group's row shows the selected ones in white.
+
 ## [0.3.82] - 2026-12-08
 
 ### Fixed

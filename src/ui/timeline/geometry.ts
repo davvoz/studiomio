@@ -192,10 +192,12 @@ export function hitTest(project: Project, geo: TimelineGeometry, x: number, y: n
   return { kind: 'clip', zone, trackIndex: index, track: track.id, placement, beat };
 }
 
-/** Clips whose rectangles touch the box [b0, b1] × tracks [i0, i1]. */
+/** Clips whose rectangles touch the box [b0, b1] × tracks [i0, i1]. A group's row takes the clips
+ *  of its tracks, as in Live, even with the group folded. */
 export function placementsInBox(project: Project, b0: Beats, b1: Beats, i0: number, i1: number) {
   const [lo, hi] = [Math.min(b0, b1), Math.max(b0, b1)];
   const [t0, t1] = [Math.max(0, Math.min(i0, i1)), Math.max(i0, i1)];
-  return project.visibleTracks.slice(t0, t1 + 1).flatMap(t =>
+  const rows = project.visibleTracks.slice(t0, t1 + 1).flatMap(t => project.soundingTracks(t.id));
+  return [...new Set(rows)].flatMap(t =>
     t.arrangement.filter(p => p.start < hi && placementEnd(p) > lo).map(p => ({ track: t.id, id: p.id })));
 }

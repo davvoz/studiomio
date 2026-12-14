@@ -100,10 +100,12 @@ function paintGroupLane(g: CanvasRenderingContext2D, group: GroupTrack, index: n
   const band = Math.max(1, Math.min(8, (box.h - 4) / members.length));
   const top = box.y + (box.h - band * members.length) / 2;
   members.forEach((m, k) => {
+    const alpha = lp.taken.has(m.id) ? 0.3 : 0.8;
     for (const pl of m.arrangement) {
       const x0 = lp.geo.beatToX(pl.start), x1 = lp.geo.beatToX(placementEnd(pl));
       if (x1 < 0 || x0 > lp.width) continue;
-      g.fillStyle = withAlpha(pl.clip.color, lp.taken.has(m.id) ? 0.3 : 0.8);
+      // the selected ones stand out: with the group folded they're seen only here
+      g.fillStyle = lp.selection.has(pl.id) ? COLORS.select : withAlpha(pl.clip.color, alpha);
       g.fillRect(x0, top + k * band, Math.max(1, x1 - x0 - 1), Math.max(1, band - 1));
     }
   });

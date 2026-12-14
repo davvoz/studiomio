@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TimeSignature } from '../../src/core/music-time';
-import { addMidiClip, placeSample, resizePlacement } from '../../src/store/edits';
+import { addMidiClip, groupTracks, placeSample, resizePlacement, setGroupFolded } from '../../src/store/edits';
 import {
   addedPlacements, deleteMany, duplicateMany, importSample, cutOutRange, relocate, resizeMany, splitMany, splitRange,
 } from '../../src/store/selection-edits';
@@ -39,6 +39,22 @@ describe('timeline geometry', () => {
     expect(hitTest(p, g, 120, 500)).toMatchObject({ kind: 'empty' });
     expect(placementsInBox(p, 0, 5, 0, 1)).toHaveLength(1);
     expect(placementsInBox(p, 0, 3.9, 0, 5)).toHaveLength(0);
+  });
+
+  it('a box on a group\'s row takes the clips of its tracks, folded too, and Ctrl+D copies them', () => {
+    const { store, track } = setup({ midi: 2 });
+    store.apply(addMidiClip(track(0), 0, 4));
+    store.apply(addMidiClip(track(1), 0, 4));
+    const [a, b] = [track(0), track(1)];
+    store.apply(groupTracks([a, b]));
+    const group = store.project.tracks[0].id;
+    // open: group row + its tracks in the box, each clip once
+    expect(placementsInBox(store.project, 0, 4, 0, 2)).toHaveLength(2);
+    store.apply(setGroupFolded(group, true));
+    const refs = placementsInBox(store.project, 0, 4, 0, 0);
+    expect(refs.map(r => r.track)).toEqual([a, b]);
+    store.apply(duplicateMany(refs));
+    expect(store.project.tracks.map(t => t.arrangement.map(pl => pl.start))).toEqual([[], [0, 4], [0, 4]]);
   });
 });
 
