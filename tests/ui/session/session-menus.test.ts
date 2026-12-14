@@ -103,8 +103,28 @@ describe('session menus: slots', () => {
     const group = h.store.project.tracks.find(t => t instanceof GroupTrack)!;
     const items = slotMenu(h.deps, { track: group.id, slot: 1 }, () => {});
     expect(labels(items)).toEqual(['Launch the group\'s row', 'Stop the group\'s tracks']);
+    expect(items.some(i => typeof i === 'object' && 'colors' in i)).toBe(false);
     run(items, 'Launch the group\'s row');
     expect(h.calls).toEqual(['launch 1']);
+  });
+
+  it('a group\'s slot colours the clips of its tracks in the row, in one undo step', () => {
+    const h = harness([[1, 1], [2, 1], [2, 2]]);
+    const ids = [h.track(0), h.track(1), h.track(2)];
+    h.store.apply(groupTracks([ids[1], ids[2]]));
+    const group = h.store.project.tracks.find(t => t instanceof GroupTrack)!;
+    const colors = slotMenu(h.deps, { track: group.id, slot: 1 }, () => {}).find(i => typeof i === 'object' && 'colors' in i) as
+      { current?: string; pick(c: string | undefined): void };
+    expect(colors.current).toBeUndefined();
+    colors.pick('#123456');
+    const clip = (t: number, s: number) => h.store.project.track(ids[t])!.slots[s]!;
+    expect([clip(1, 1).color, clip(2, 1).color]).toEqual(['#123456', '#123456']);
+    expect(clip(2, 2).color).not.toBe('#123456');
+    const again = slotMenu(h.deps, { track: group.id, slot: 1 }, () => {}).find(i => typeof i === 'object' && 'colors' in i) as { current?: string };
+    expect(again.current).toBe('#123456');
+    h.store.undo();
+    expect(clip(1, 1).color).not.toBe('#123456');
+    expect(clip(2, 1).color).not.toBe('#123456');
   });
 
   it('while recording only the recording slot offers to stop; other tracks are not affected', () => {

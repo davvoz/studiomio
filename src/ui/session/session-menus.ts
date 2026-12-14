@@ -3,6 +3,7 @@
  * the view's `rename`. */
 import type { PlaybackEngine } from '../../engine/playback-engine';
 import { PALETTE } from '../../model/colors';
+import { groupRowClips, sharedColor } from '../../model/group-row';
 import type { ChainOwner, Scene } from '../../model/project';
 import { sceneClips } from '../../model/scene-export';
 import { GroupTrack, type BusTrack, type Track } from '../../model/track';
@@ -42,10 +43,19 @@ export function recordItems(d: SessionMenuDeps, ref: SlotRef, track: Track): Men
   return [{ label: track.slots[ref.slot] ? 'Record here (replaces the clip)' : 'Record here', ...record }];
 }
 
+/** A group's slot: launch or stop, and the colour of the clips of its tracks in the row (if any). */
 function groupSlotItems(d: SessionMenuDeps, track: GroupTrack, ref: SlotRef): MenuItem[] {
-  return [
+  const row = groupRowClips(d.store.project, track.id, ref.slot);
+  const items: MenuItem[] = [
     { label: 'Launch the group\'s row', shortcut: 'Enter', run: () => d.engine.launchSlot(track.id, ref.slot) },
     { label: 'Stop the group\'s tracks', run: () => d.engine.stopTrack(track.id) },
+  ];
+  if (!row.length) return items;
+  const refs = row.map(c => slotRef(c.track, c.clip.id));
+  return [
+    ...items,
+    SEPARATOR,
+    { colors: PALETTE, current: sharedColor(row) ?? undefined, noneTitle: 'Track colour', pick: c => d.commands.apply(setClipColor(refs, c)) },
   ];
 }
 

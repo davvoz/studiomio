@@ -11,6 +11,7 @@ import type { TrackId } from '../../core/id';
 import type { PlaybackEngine } from '../../engine/playback-engine';
 import type { Clip } from '../../model/clip';
 import type { ModTarget } from '../../model/envelope';
+import { groupRowClips, sharedColor } from '../../model/group-row';
 import { LAUNCH_QUANTA } from '../../model/launch';
 import { MASTER, type ChainOwner, type Scene } from '../../model/project';
 import { BusTrack, GroupTrack, type Track } from '../../model/track';
@@ -520,11 +521,18 @@ export class SessionView {
   }
 
   /** A group's slot, as in Live: if at least one of its tracks has a clip in the row, ▶
-   *  launches the row of its tracks (those without a clip there stop); otherwise ■ stops them. */
+   *  launches the row of its tracks (those without a clip there stop); otherwise ■ stops them.
+   *  When the clips of the row all have the same colour, the slot takes it. */
   private groupSlot(t: GroupTrack, s: number): HTMLElement {
     const { engine } = this.deps;
-    const clips = this.deps.store.project.soundingTracks(t.id).some(m => m.slots[s]);
+    const row = groupRowClips(this.deps.store.project, t.id, s);
+    const clips = row.length > 0;
     const cell = this.slotCell(t, s, clips ? 'slot group-slot has-clips' : 'slot group-slot', t.color);
+    const color = sharedColor(row);
+    if (color) {
+      cell.classList.add('tinted');
+      cell.style.setProperty('--clip', color);
+    }
     cell.append(clips
       ? el('button', { className: 'launch', textContent: '▶', title: 'Launch the row of the group\'s tracks', onclick: () => this.commands.launch({ track: t.id, slot: s }) })
       : el('button', { className: 'slot-stop', textContent: '■', title: 'Stop the group\'s tracks', onclick: () => engine.stopTrack(t.id) }));
