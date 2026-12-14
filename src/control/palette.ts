@@ -32,12 +32,17 @@ const rgb = (c: number) => [(c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff] as cons
 const BRIGHT = PALETTE.map((c, i) => [i, rgb(c)] as const).filter(([i, [r, g, b]]) => i > 3 && Math.max(r, g, b) >= 0x99);
 
 /** The colours of studiomio's palette (model/colors), each on its pad chosen by hand as
- *  Live does: all different, and the strong and pale of the same hue can be told apart. */
+ *  Live does: all different, and the two rows' neighbouring hues can be told apart. */
 export const FIXED: ReadonlyMap<string, number> = new Map([
-  // strong
+  // main hues
+  ['#ff2e3f', 5], ['#ff6a00', 9], ['#ffd500', 13], ['#a6f000', 74], ['#1ee34f', 21], ['#00e6a0', 77], ['#00c6ff', 37],
+  ['#4583ff', 41], ['#a25cff', 81], ['#f531e6', 53], ['#ff2f8c', 57], ['#e07a1f', 126], ['#eef0f2', 3],
+  // the hues in between
+  ['#ff5a36', 84], ['#ffa000', 96], ['#e8f000', 113], ['#6bff3a', 75], ['#00f0c0', 33], ['#00e0e6', 90], ['#33a6ff', 78],
+  ['#7b6bff', 44], ['#c94dff', 94], ['#ff4dc4', 52], ['#ff6f8e', 56], ['#e8a65a', 8], ['#a9b8c8', 119],
+  // the palette until 0.3.84, still in older projects: their pads don't change
   ['#f03c46', 5], ['#ff6a14', 9], ['#ffd60a', 13], ['#a8e01e', 74], ['#2ec944', 21], ['#00c98d', 77], ['#00b4e6', 37],
   ['#3f7cff', 41], ['#9a5cff', 81], ['#e632d8', 53], ['#ff3c82', 57], ['#c0702e', 126], ['#e8eaed', 3],
-  // pale
   ['#ef6b6b', 4], ['#ff9d2e', 96], ['#ffd64a', 12], ['#d4e157', 113], ['#9ad85b', 16], ['#4fcf9a', 32], ['#4bc3d6', 36],
   ['#5b8def', 40], ['#9b7bf0', 48], ['#e36bd0', 52], ['#ff7aa8', 56], ['#c8a27a', 8], ['#8fa3b8', 119],
 ]);

@@ -159,6 +159,12 @@ describe('APC40 mkII protocol', () => {
     expect(new Set(pads).size).toBe(PALETTE.length);
     expect(paletteIndex(PALETTE[0].toUpperCase())).toBe(pads[0]);
   });
+
+  it('the colours of the old palette, still in older projects, keep their pads', () => {
+    expect(paletteIndex('#f03c46')).toBe(5);
+    expect(paletteIndex('#9ad85b')).toBe(16);
+    expect(paletteIndex('#8fa3b8')).toBe(119);
+  });
 });
 
 describe('APC40 on the session', () => {

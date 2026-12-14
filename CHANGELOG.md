@@ -6,6 +6,20 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Added
+- A group's slot in the session has the colours in its menu: the colour goes to all the clips of the
+  group's tracks in that row, in one undo step. When the clips of a row share a colour, the group's slot
+  shows it, also with the group closed.
+
+### Changed
+- Brighter colours: the palette's main hues are more saturated and the pale row became the hues in
+  between, just as bright. The session's clips show their colour at full strength, with a dark name,
+  instead of darkened. Older projects keep their colours, and their pads on the controllers.
+
+### Fixed
+- Renaming a group or a bus in the session showed only "▾ …": the text field was hidden.
+- A selected group no longer loses the colour of its slots in the session.
+
 ## [0.3.84] - 2026-12-14
 
 ### Added
