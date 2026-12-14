@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.83] - 2026-12-14
+
 ### Added
 - The arrow keys move the loop, as in Live, in the arrangement and in the clip editors: click the loop
   bar to select it, then ←/→ move it by the grid, ↑/↓ by its own length, Ctrl+←/→ shorten or lengthen
