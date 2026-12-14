@@ -1,15 +1,16 @@
 /* The mixer at the bottom of the session, as in Live: for each track the sends to the buses, FX,
- * pan, vertical volume with the level meter, mute and solo (the buses have no sends);
- * for the master volume, level and peak. Each strip is built once and then
- * updated, so a dragged fader isn't interrupted. */
+ * pan, vertical volume with the level meter, mute and solo, the crossfader's side A or B (the buses
+ * have no sends); for the master volume, level, peak and the crossfader. Each strip is built once
+ * and then updated, so a dragged fader isn't interrupted. */
 import { signGlyph } from '../../core/math';
 import type { TrackId } from '../../core/id';
 import type { NumberParam } from '../../devices/params';
 import { instrumentType } from '../../devices/registry';
+import { CROSSFADE_SIDES, type CrossfadeSide } from '../../model/crossfader';
 import type { MidiTarget } from '../../model/midi-map';
 import { MASTER, type ChainOwner, type Project } from '../../model/project';
 import { BusTrack, GroupTrack, MidiTrack, SEND_OFF_DB, type Track } from '../../model/track';
-import { setMasterMixer, setMixer, setSend } from '../../store/edits';
+import { setCrossfader, setMasterMixer, setMixer, setSend } from '../../store/edits';
 import type { ProjectStore } from '../../store/project-store';
 import { controlFor, type ParamControl } from '../device/controls';
 import { el } from '../dom';
@@ -64,6 +65,8 @@ export class TrackStrip {
   private readonly solo: HTMLButtonElement;
   /** Only MIDI tracks have an instrument to play with the keyboard. */
   private readonly keyboard: HTMLButtonElement | null = null;
+  /** The crossfader's sides: one lit, or neither. */
+  private readonly sides: Readonly<Record<CrossfadeSide, HTMLButtonElement>>;
   private readonly detach: () => void;
   private shown: Track | null = null;
 
@@ -81,6 +84,12 @@ export class TrackStrip {
       { kind: 'mixer', owner: id, control: flag });
     this.mute = toggle('M', 'mute');
     this.solo = toggle('S', 'solo');
+    // as in Live: a click puts the track on that side, a click on the lit one takes it off the crossfader
+    const side = (s: CrossfadeSide) => el<HTMLButtonElement>('button', {
+      className: `xfade-${s.toLowerCase()}`, textContent: s, title: `Crossfader: the track on side ${s} (again: on neither)`,
+      onclick: () => mixer({ crossfade: current().mixer.crossfade === s ? undefined : s }),
+    });
+    this.sides = { A: side('A'), B: side('B') };
     if (current() instanceof MidiTrack) this.keyboard = keyboardButton(actions.ui, id);
     this.element.dataset.track = id;
     const meter = new LevelMeter('strip-meter', () => meters.resetClip(id));
@@ -89,7 +98,8 @@ export class TrackStrip {
     automationOnRightClick(this.pan.element, () => actions.showAutomation?.(id, { kind: 'mixer', param: 'pan' }));
     automationOnRightClick(this.volume, () => actions.showAutomation?.(id, { kind: 'mixer', param: 'volume' }));
     this.element.append(this.sendBox, this.badge, this.fx, this.pan.element,
-      faderBlock(this.volume, { kind: 'mixer', owner: id, control: 'volume' }, meter, this.db), el('div', { className: 'strip-ms' }, this.mute, this.solo, ...(this.keyboard ? [this.keyboard] : [])));
+      faderBlock(this.volume, { kind: 'mixer', owner: id, control: 'volume' }, meter, this.db), el('div', { className: 'strip-ms' }, this.mute, this.solo, ...(this.keyboard ? [this.keyboard] : [])),
+      el('div', { className: 'strip-xfade' }, this.sides.A, this.sides.B));
   }
 
   showKeyboard(on: boolean): void {
@@ -111,6 +121,7 @@ export class TrackStrip {
     this.db.textContent = formatDb(t.mixer.volumeDb);
     this.mute.classList.toggle('on', t.mixer.mute);
     this.solo.classList.toggle('on', t.mixer.solo);
+    for (const s of CROSSFADE_SIDES) this.sides[s].classList.toggle('on', t.mixer.crossfade === s);
   }
 
   /** The knobs are redone only if the buses change (added, removed, moved or renamed). */
@@ -140,18 +151,21 @@ export class MasterStripView {
   private readonly volume: HTMLInputElement;
   private readonly db = el('div', { className: 'strip-db' });
   private readonly mute: HTMLButtonElement;
+  private readonly crossfader: HTMLInputElement;
 
   constructor(store: ProjectStore, actions: StripActions, meters: MeterBoard) {
     this.fx = fxButton(0, 'Master effects', () => actions.openDevices(MASTER));
     this.volume = volumeSlider(store, 0, 'vol-master', (volumeDb, mergeKey) => store.apply(setMasterMixer({ volumeDb }), mergeKey ? { mergeKey } : {}));
     this.mute = midiTarget(el<HTMLButtonElement>('button', { textContent: 'M', title: 'Master mute', onclick: () => store.apply(setMasterMixer({ mute: !store.project.master.mute })) }),
       { kind: 'mixer', owner: MASTER, control: 'mute' });
+    this.crossfader = crossfaderSlider(store);
     const reset = () => meters.resetClip(MASTER);
     const meter = new LevelMeter('strip-meter', reset), peak = new PeakReadout(reset);
     meters.attach(MASTER, meter);
     meters.attach(MASTER, peak);
     this.element.append(el('div', { className: 'strip-badge' }, 'Master'), this.fx, peak.element,
-      faderBlock(this.volume, { kind: 'mixer', owner: MASTER, control: 'volume' }, meter, this.db), el('div', { className: 'strip-ms' }, this.mute));
+      faderBlock(this.volume, { kind: 'mixer', owner: MASTER, control: 'volume' }, meter, this.db), el('div', { className: 'strip-ms' }, this.mute),
+      el('div', { className: 'strip-xfade' }, el('span', {}, 'A'), midiSlot(this.crossfader, { kind: 'mixer', owner: MASTER, control: 'crossfader' }), el('span', {}, 'B')));
   }
 
   update(p: Project): void {
@@ -159,5 +173,18 @@ export class MasterStripView {
     setVolume(this.volume, p.master.volumeDb);
     this.db.textContent = formatDb(p.master.volumeDb);
     this.mute.classList.toggle('on', p.master.mute);
+    this.crossfader.value = String(p.crossfader);
   }
+}
+
+/** The horizontal crossfader: left A, right B, a double click brings it back to the middle. */
+function crossfaderSlider(store: ProjectStore): HTMLInputElement {
+  const x = el<HTMLInputElement>('input', {
+    type: 'range', className: 'crossfader', min: '-1', max: '1', step: '0.01', value: '0',
+    title: 'Crossfader: left the tracks on A, right those on B, in the middle both (double click: the middle)',
+  });
+  x.oninput = () => store.apply(setCrossfader(Number(x.value)), { mergeKey: 'crossfader' });
+  x.onchange = () => store.endMerge();
+  x.ondblclick = () => store.apply(setCrossfader(0));
+  return x;
 }

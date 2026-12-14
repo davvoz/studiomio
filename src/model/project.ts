@@ -2,6 +2,7 @@ import type { IdFactory, ProjectId, SampleId, SceneId, TrackId } from '../core/i
 import { Tempo, TimeSignature, type Beats } from '../core/music-time';
 import { AudioClip } from './audio-clip';
 import type { Color } from './clip';
+import { clampCrossfader } from './crossfader';
 import { deviceSampleIds, withSidechain, type DeviceSettings } from './device';
 import { sameTarget, withEnvelope, type ClipEnvelope, type EnvelopePoint, type ModTarget } from './envelope';
 import type { EffectList } from './effect-list';
@@ -47,6 +48,8 @@ export interface ProjectProps {
   readonly loop: LoopRegion;
   /** The master's volume and mute (pan and solo aren't used). */
   readonly master: MixerSettings;
+  /** The crossfader's position, −1 (all A) .. 1 (all B) (absent: in the middle). */
+  readonly crossfader?: number;
   /** Effects on the mix of all the tracks, before the master's volume. */
   readonly masterEffects: EffectList;
   /** The racks of the master's chain (absent: none). */
@@ -136,6 +139,8 @@ export class Project {
   get samples(): readonly SampleRef[] { return this.props.samples; }
   get loop(): LoopRegion { return this.props.loop; }
   get master(): MixerSettings { return this.props.master; }
+  /** The crossfader's position: −1 all A, 0 the middle, 1 all B. */
+  get crossfader(): number { return this.props.crossfader ?? 0; }
   get masterEffects(): EffectList { return this.props.masterEffects; }
   get masterRacks(): RackList { return this.props.masterRacks ?? NO_RACKS; }
   get masterAutomation(): readonly ClipEnvelope[] { return this.props.masterAutomation ?? NO_AUTOMATION; }
@@ -186,8 +191,8 @@ export class Project {
       const track = this.track(t.owner);
       return !!track && !(track instanceof BusTrack) && this.buses.some(b => b.id === t.bus);
     }
-    if (t.owner === MASTER) return t.control === 'volume' || t.control === 'mute';
-    return !!this.track(t.owner);
+    if (t.owner === MASTER) return t.control === 'volume' || t.control === 'mute' || t.control === 'crossfader';
+    return t.control !== 'crossfader' && !!this.track(t.owner);
   }
 
   /** The MIDI mappings (fn receives all the written ones, also those that don't apply). */
@@ -236,6 +241,12 @@ export class Project {
   withTempo(bpm: number): Project { return this.with({ tempo: new Tempo(bpm) }); }
   withSignature(signature: TimeSignature): Project { return this.with({ signature }); }
   withMaster(patch: Partial<MixerSettings>): Project { return this.with({ master: { ...this.master, ...patch } }); }
+
+  /** Moves the crossfader (kept within −1..1; the middle isn't saved). */
+  withCrossfader(position: number): Project {
+    const x = clampCrossfader(position);
+    return x === this.crossfader ? this : this.with({ crossfader: x || undefined });
+  }
   withLaunchQuantization(id: string): Project { return this.with({ launchQuantization: id }); }
   /** None is kept as absent: the file stays as before. */
   withRecordQuantize(q: RecordQuantize): Project {

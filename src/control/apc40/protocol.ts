@@ -114,6 +114,9 @@ export const ON = 127;
 /** Track stops have their own scale: 1 on, 2 blinking (the controller does it). */
 export const STOP_LED = { off: 0, on: 1, blink: 2 } as const;
 
+/** The light of a track's A|B button (the crossfader's side): off, yellow for A, orange for B, as in Live. */
+export const CROSSFADE_LED = { none: 0, A: 1, B: 2 } as const;
+
 /** Note of the pad in column `col` (0 = left) and row `row` (0 = top). */
 export const padNote = (col: number, row: number): number => NOTE.clipGrid + (SCENES - 1 - row) * TRACKS + col;
 

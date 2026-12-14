@@ -4,7 +4,8 @@
  * toggles and buttons on from 64 up. A note acts like a computer key (see
  * key-edits): a switch or a menu changes, a knob jumps from one end to the other, a
  * button macro stays on while the note plays; on the mixer mute and solo change, the volume
- * goes from 0 dB to −∞ and back, a send from closed to 0 dB, the pan returns to the centre. */
+ * goes from 0 dB to −∞ and back, a send from closed to 0 dB, the pan and the crossfader return to the
+ * centre. The crossfader's CC has the centre at 64, like the pan. */
 import { faderToDb, knobToPan, SILENT_DB } from '../control/mixer-scale';
 import { paramFromUnit } from '../devices/params';
 import { mappingSpec } from '../devices/rack-params';
@@ -13,7 +14,7 @@ import { controlOf, midiTargetsOf, withControl, type MidiControl, type MidiTarge
 import { MASTER, type Project } from '../model/project';
 import { macroMode, macroOf, MACRO_MAX } from '../model/rack';
 import { SEND_OFF_DB, type MixerSettings } from '../model/track';
-import { setEffectParam, setInstrumentParam, setMasterMixer, setMixer, setSend } from './edits';
+import { setCrossfader, setEffectParam, setInstrumentParam, setMasterMixer, setMixer, setSend } from './edits';
 import { hold, macroAt, press, springTargets } from './key-edits';
 import { edit, type Edit, type EditContext } from './project-store';
 import { setMacro } from './rack-edits';
@@ -94,6 +95,7 @@ function turn(p: Project, ctx: EditContext, t: MidiTarget, value: number): Proje
         case 'pan': return mixer(p, ctx, t.owner, { pan: knobToPan(value) });
         case 'mute': return mixer(p, ctx, t.owner, { mute: on(value) });
         case 'solo': return mixer(p, ctx, t.owner, { solo: on(value) });
+        case 'crossfader': return crossfader(p, ctx, knobToPan(value));
       }
   }
 }
@@ -111,8 +113,13 @@ function toggleMixer(p: Project, ctx: EditContext, t: Extract<MidiTarget, { kind
     case 'pan': return mixer(p, ctx, t.owner, { pan: 0 });
     case 'mute': return mixer(p, ctx, t.owner, { mute: !m.mute });
     case 'solo': return mixer(p, ctx, t.owner, { solo: !m.solo });
+    case 'crossfader': return crossfader(p, ctx, 0);
   }
 }
+
+/** The crossfader at `position`; where it already is changes nothing. */
+const crossfader = (p: Project, ctx: EditContext, position: number): Project =>
+  (p.crossfader === position ? p : setCrossfader(position).apply(p, ctx));
 
 /** The mixer of a track or of the master (which has only volume and mute); an equal value changes nothing. */
 function mixer(p: Project, ctx: EditContext, owner: MidiTarget['owner'], patch: Partial<MixerSettings>): Project {

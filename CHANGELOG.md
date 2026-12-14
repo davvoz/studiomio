@@ -6,6 +6,13 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Added
+- The crossfader, as in Live: in the session mixer each track (or group, or bus) has A and B buttons to
+  put it on a side, and the master has the horizontal crossfader. On the left only the A side plays, on
+  the right only B, in the middle both; the tracks on neither side aren't touched. It's saved with the
+  project and can be mapped to any MIDI control. On the APC40 mkII the A|B buttons cycle a track's side
+  (yellow A, orange B) and the crossfader moves it.
+
 ### Changed
 - Selecting the arrangement loop (a click on its bar) puts Play's start at the loop's beginning, as in
   Live, and moving it with the arrows takes the start along.

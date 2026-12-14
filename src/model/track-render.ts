@@ -84,8 +84,8 @@ export function trackRenderProject(project: Project, id: TrackId, mode: TrackRen
     const heard = [id, ...groups, ...[track, ...project.groupsOf(id)].flatMap(sentTo)];
     return soloed(plainMaster(onlyChannels(project, neededChannels(project, heard))), id, new Set([id, ...groups]));
   }
-  // outside its groups, without sends, at 0 dB in the middle
+  // outside its groups, without sends, at 0 dB in the middle, off the crossfader
   let p = track.group ? project.movingTrack(id, project.tracks.length - 1, null) : project;
-  p = p.updatingTrack(id, t => sentTo(t).reduce((x, bus) => x.withSend(bus, -Infinity), t.withMixer({ volumeDb: 0, pan: 0 })));
+  p = p.updatingTrack(id, t => sentTo(t).reduce((x, bus) => x.withSend(bus, -Infinity), t.withMixer({ volumeDb: 0, pan: 0, crossfade: undefined })));
   return soloed(plainMaster(onlyChannels(p, neededChannels(p, [id]))), id, new Set([id]));
 }

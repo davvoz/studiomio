@@ -1,6 +1,7 @@
 /* The APC40 mkII on the session, as in Live: the 8×5 grid launches the clips of the red box
  * (the arrows move it), the scene buttons launch the rows, below are stop, select,
- * mute (activator), solo and record arm of each track, the faders and the master; on an armed MIDI
+ * mute (activator), solo, record arm and A|B (the crossfader's side) of each track, the faders, the
+ * master and the crossfader; on an armed MIDI
  * track the empty slots record (as ● in the session), Session turns overdub on; the top knobs do pan,
  * the 8 "Device Control" knobs move the parameters of the chosen device (the "blue hand"),
  * in banks of 8. The LEDs are decided by the program, every round: clip colour, green for the one
@@ -8,16 +9,17 @@
  * The controller doesn't know Web MIDI: it receives messages with `receive` and sends with `out`. */
 import { type ParamSpec } from '../../devices/params';
 import type { DeviceId, TrackId } from '../../core/id';
+import { nextCrossfadeSide } from '../../model/crossfader';
 import { MASTER } from '../../model/project';
 import { MidiTrack, type Track } from '../../model/track';
 import { slotRef, type ClipRef } from '../../store/clip-ref';
-import { setEffectEnabled, setMasterMixer, setMixer } from '../../store/edits';
+import { setCrossfader, setEffectEnabled, setMasterMixer, setMixer } from '../../store/edits';
 import { isArmed } from '../../ui/session/slot-face';
 import {
   bipolar, ccKey, noteKey, PARAMS_PER_BANK, SessionSurface, SETTLE_MS, type BlockLight, type SceneLight, type SlotLight,
 } from '../session-surface';
 import {
-  CC, COLOR, dongleChallenge, faderToDb, IDENTITY_REQUEST, identityDeviceId, introduction, isDongleResponse, knobToPan, ledMessages,
+  CC, COLOR, CROSSFADE_LED, dongleChallenge, faderToDb, IDENTITY_REQUEST, identityDeviceId, introduction, isDongleResponse, knobToPan, ledMessages,
   MODE, NOTE, ON, padAt, padNote, paletteIndex, panToKnob, relative, RING, SCENES, STOP_LED, TRACKS, TRIGGERED,
 } from './protocol';
 
@@ -41,10 +43,10 @@ type Phase = 'identity' | 'challenge' | 'ready';
 type SetNote = (n: number, v: number | boolean, channel?: number) => void;
 
 /** The buttons of the tracks' columns (the channel says which track). */
-const TRACK_BUTTONS: ReadonlySet<number> = new Set([NOTE.clipStop, NOTE.trackSelect, NOTE.activator, NOTE.solo, NOTE.recordArm]);
+const TRACK_BUTTONS: ReadonlySet<number> = new Set([NOTE.clipStop, NOTE.trackSelect, NOTE.activator, NOTE.solo, NOTE.recordArm, NOTE.crossfadeAssign]);
 
 const NOT_YET: Readonly<Record<number, string>> = {
-  [NOTE.crossfadeAssign]: 'Il crossfader', [NOTE.sends]: 'The sends', [NOTE.user]: 'The User mode',
+  [NOTE.sends]: 'The sends', [NOTE.user]: 'The User mode',
   [NOTE.nudgeMinus]: 'The nudge', [NOTE.nudgePlus]: 'The nudge',
 };
 
@@ -144,13 +146,15 @@ export class Apc40 extends SessionSurface {
     if (missing) this.host.say(`APC40: ${missing} isn't in studiomio yet.`);
   }
 
-  /** A button of a track's column: stop, select, activator (mute), solo, record arm. */
+  /** A button of a track's column: stop, select, activator (mute), solo, record arm, A|B (the
+   *  crossfader's side, as in Live: none → A → B → none). */
   private pressTrackButton(note: number, track: Track): void {
     switch (note) {
       case NOTE.clipStop: return this.host.engine.stopTrack(track.id);
       case NOTE.trackSelect: return this.selectOwner(track.id);
       case NOTE.activator: return this.apply(setMixer(track.id, { mute: !track.mixer.mute }));
       case NOTE.recordArm: return this.arm(track);
+      case NOTE.crossfadeAssign: return this.apply(setMixer(track.id, { crossfade: nextCrossfadeSide(track.mixer.crossfade) }));
       default: return this.apply(setMixer(track.id, { solo: !track.mixer.solo }));
     }
   }
@@ -272,6 +276,8 @@ export class Apc40 extends SessionSurface {
       if (track) this.later(`vol-${track.id}`, () => this.move(setMixer(track.id, { volumeDb: faderToDb(value) }), `apc-vol-${track.id}`));
     } else if (cc === CC.masterFader) {
       this.later('master', () => this.move(setMasterMixer({ volumeDb: faderToDb(value) }), 'apc-master'));
+    } else if (cc === CC.crossfader) {
+      this.later('crossfader', () => this.move(setCrossfader(knobToPan(value)), 'apc-crossfader'));
     } else if (cc >= CC.trackKnob && cc < CC.trackKnob + TRACKS) {
       const track = this.trackAt(cc - CC.trackKnob);
       this.touch(ccKey(cc), value);
@@ -280,7 +286,7 @@ export class Apc40 extends SessionSurface {
       this.touch(ccKey(cc), value);
       this.turnParam(cc - CC.deviceKnob, value / 127);
     }
-    // crossfader and cue level: studiomio doesn't have them yet
+    // cue level: studiomio doesn't have it yet
   }
 
   // ---------------------------------------------------------------- LED
@@ -357,7 +363,7 @@ export class Apc40 extends SessionSurface {
     note(NOTE.activator, !!t && !t.mixer.mute, c);
     note(NOTE.solo, !!t?.mixer.solo, c);
     note(NOTE.recordArm, !!t && isArmed(t, this.host.ui.keyboardTracks), c);
-    note(NOTE.crossfadeAssign, 0, c);
+    note(NOTE.crossfadeAssign, CROSSFADE_LED[t?.mixer.crossfade ?? 'none'], c);
   }
 
   /** The knobs' device: its rings and values, and the buttons that move between devices and banks. */

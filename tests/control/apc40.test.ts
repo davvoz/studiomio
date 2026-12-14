@@ -6,7 +6,7 @@ import { Apc40, INSTRUMENT_KEY, type DetailView, type SurfaceEngine } from '../.
 import type { SurfaceRecorder } from '../../src/control/session-surface';
 import { SessionRecorder } from '../../src/app/session-recorder';
 import {
-  CC, COLOR, dbToFader, dongleChallenge, faderToDb, IDENTITY_REQUEST, introduction, ON, knobToPan, MODE, NOTE, padAt, padNote, paletteIndex, panToKnob,
+  CC, COLOR, CROSSFADE_LED, dbToFader, dongleChallenge, faderToDb, IDENTITY_REQUEST, introduction, ON, knobToPan, MODE, NOTE, padAt, padNote, paletteIndex, panToKnob,
 } from '../../src/control/apc40/protocol';
 import { paramFromUnit, paramToUnit } from '../../src/devices/params';
 import { paramsOf, resolveParams } from '../../src/devices/device-type';
@@ -374,6 +374,30 @@ describe('APC40 on the session', () => {
     r.store.undo();
     r.store.undo();
     expect(r.store.project.tracks[1].mixer.volumeDb).toBe(0);
+  });
+
+  it('A|B cycles the track\'s side (none, A, B, none) with its light, the crossfader moves (a sweep is one undo)', () => {
+    const r = rig();
+    r.start();
+    expect(r.led(NOTE.crossfadeAssign, 1)).toBe(CROSSFADE_LED.none);
+    const sides = [1, 2, 3].map(() => {
+      r.press(NOTE.crossfadeAssign, 1);
+      return [r.store.project.tracks[1].mixer.crossfade, r.led(NOTE.crossfadeAssign, 1)];
+    });
+    expect(sides).toEqual([['A', CROSSFADE_LED.A], ['B', CROSSFADE_LED.B], [undefined, CROSSFADE_LED.none]]);
+    expect(r.said).toEqual([]);
+    r.advance(1000);
+    r.cc(CC.crossfader, 0);
+    r.apc.tick();
+    expect(r.store.project.crossfader).toBe(-1);
+    r.advance(50);
+    r.cc(CC.crossfader, 127);
+    r.apc.tick();
+    expect(r.store.project.crossfader).toBe(1);
+    r.advance(1000);
+    r.apc.tick();
+    r.store.undo();
+    expect(r.store.project.crossfader).toBe(0);
   });
 
   it('right after connecting the faders\' positions don\'t touch the project', () => {

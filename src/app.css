@@ -578,6 +578,14 @@ input[type=range].vertical { writing-mode: vertical-lr; direction: rtl; width: 2
 .strip-ms { display: flex; gap: 3px; }
 .strip-ms button { padding: 1px 8px; font-size: 11.5px; }
 .strip-ms .keyboard { padding: 1px 4px; }
+/* the crossfader: A and B on each track, the horizontal fader under the master */
+/* as high as the A|B buttons, so the master's fader stays aligned with the tracks' */
+.strip-xfade { display: flex; align-items: center; gap: 3px; height: 18px; font-size: 10.5px; color: var(--muted); }
+.strip-xfade button { padding: 0 6px; font-size: 10.5px; line-height: 1.5; }
+.strip-xfade .xfade-a.on { background: #e5c13a; border-color: #e5c13a; color: #141414; }
+.strip-xfade .xfade-b.on { background: #ff9d2e; border-color: #ff9d2e; color: #141414; }
+.strip-xfade input.crossfader { width: 64px; height: 14px; margin: 0; padding: 0; accent-color: var(--accent); }
+.strip.folded .strip-xfade { display: none; }
 .strip.folded { padding-inline: 2px; }
 .strip.folded :is(.strip-badge, .fx, .knob, .midi-slot, .strip-db) { display: none; }
 .strip.folded .strip-ms { flex-direction: column; }

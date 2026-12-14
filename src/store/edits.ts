@@ -163,6 +163,9 @@ export const renameTrack = (id: TrackId, name: string): Edit =>
 export const setMixer = (id: TrackId, patch: Partial<MixerSettings>): Edit =>
   edit('Mixer', p => p.updatingTrack(id, t => t.withMixer(patch)));
 
+/** Moves the crossfader: −1 all A, 0 the middle, 1 all B. */
+export const setCrossfader = (position: number): Edit => edit('Crossfader', p => p.withCrossfader(position));
+
 /** The master's volume and mute. */
 export const setMasterMixer = (patch: Partial<Pick<MixerSettings, 'volumeDb' | 'mute'>>): Edit =>
   edit('Master', p => p.withMaster(patch));

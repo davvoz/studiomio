@@ -3,6 +3,7 @@ import { SAMPLER, upgradeZoneTune } from '../devices/instruments/sampler/sampler
 import { Tempo, TimeSignature } from '../core/music-time';
 import type { Placement } from '../model/arrangement';
 import type { Clip } from '../model/clip';
+import { clampCrossfader, CROSSFADE_SIDES, type CrossfadeSide } from '../model/crossfader';
 import type { KeyMap, KeyTarget } from '../model/key-map';
 import { parseTargetKey, targetKey } from '../model/envelope';
 import { DEFAULT_LAUNCH_QUANTUM } from '../model/launch';
@@ -140,6 +141,7 @@ export class ProjectCodec {
       signature: [p.signature.numerator, p.signature.denominator],
       loop: { enabled: p.loop.enabled, start: p.loop.start, end: p.loop.end },
       master: encodeMixer(p.master),
+      ...(p.crossfader ? { crossfader: p.crossfader } : {}),
       masterEffects: p.masterEffects.map(encodeEffect),
       ...encodeRacks('masterRacks', p.masterRacks),
       ...(p.masterAutomation.length ? { masterAutomation: encodeEnvelopes(p.masterAutomation) } : {}),
@@ -187,6 +189,7 @@ export class ProjectCodec {
         signature: new TimeSignature(sig[0], sig[1]),
         loop: { enabled: loop.bool('enabled'), start: loop.num('start'), end: loop.num('end') },
         master: decodeMixer(r.get('master')),
+        crossfader: r.has('crossfader') ? clampCrossfader(r.num('crossfader')) || undefined : undefined,
         masterEffects: r.array('masterEffects').map(decodeEffect),
         masterRacks: decodeRacks(r, 'masterRacks'),
         masterAutomation: r.has('masterAutomation') ? decodeEnvelopes(r.get('masterAutomation')) : undefined,
@@ -263,11 +266,19 @@ export class ProjectCodec {
   }
 }
 
-const encodeMixer = (m: MixerSettings): JsonObject => ({ volumeDb: m.volumeDb, pan: m.pan, mute: m.mute, solo: m.solo });
+const encodeMixer = (m: MixerSettings): JsonObject => ({
+  volumeDb: m.volumeDb, pan: m.pan, mute: m.mute, solo: m.solo, ...(m.crossfade ? { crossfade: m.crossfade } : {}),
+});
 
 const decodeMixer = (r: JsonReader): MixerSettings => ({
   volumeDb: r.num('volumeDb'), pan: r.num('pan'), mute: r.bool('mute'), solo: r.bool('solo'),
+  ...(r.has('crossfade') ? { crossfade: decodeCrossfade(r) } : {}),
 });
+
+function decodeCrossfade(r: JsonReader): CrossfadeSide {
+  const side = r.str('crossfade') as CrossfadeSide;
+  return CROSSFADE_SIDES.includes(side) ? side : r.get('crossfade').fail(`unknown crossfader side: ${side}`);
+}
 
 const decodeSends = (r: JsonReader): Sends => Object.fromEntries(r.keys().map(k => [k, r.num(k)]));
 

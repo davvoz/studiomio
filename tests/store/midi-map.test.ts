@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { faderToDb, SILENT_DB } from '../../src/control/mixer-scale';
 import { DEFAULT_INSTRUMENT } from '../../src/model/device';
 import { INSTRUMENT_DEVICE } from '../../src/model/envelope';
-import { decodeMidiTarget, encodeMidiTarget, midiLabel, type MidiControl, type MidiTarget } from '../../src/model/midi-map';
+import { decodeMidiTarget, encodeMidiTarget, midiLabel, type MidiControl, type MidiTarget, type MixerControl } from '../../src/model/midi-map';
 import { MASTER } from '../../src/model/project';
 import { SEND_OFF_DB, type MidiTrack } from '../../src/model/track';
 import { ProjectCodec } from '../../src/persistence/project-codec';
@@ -28,7 +28,7 @@ function rig() {
   const macro = (i: number) => track().racks[0].macros[i];
   const macroAt = (index: number): MidiTarget => ({ kind: 'macro', owner: t, rack, index });
   const paramAt = (device: string, param: string): MidiTarget => ({ kind: 'param', owner: t, device: device as never, param });
-  const mixer = (control: 'volume' | 'pan' | 'mute' | 'solo', owner: typeof t | typeof MASTER = t): MidiTarget => ({ kind: 'mixer', owner, control });
+  const mixer = (control: MixerControl, owner: typeof t | typeof MASTER = t): MidiTarget => ({ kind: 'mixer', owner, control });
   return { ...s, t, track, delay, stop, rack, fx, macro, macroAt, paramAt, mixer };
 }
 
@@ -163,6 +163,21 @@ describe('MIDI: the mixer', () => {
     r.store.apply(moveMidi(cc(30), 0));
     expect(r.track().send(bus)).toBe(SEND_OFF_DB);
     expect(midiLabel(cc(7, 15))).toBe('CC 7 · 16');
+  });
+
+  it('the crossfader is the master\'s: a CC with the middle at 64, a note brings it back to the middle', () => {
+    const r = rig();
+    expect(() => r.store.apply(setMidi(r.mixer('crossfader'), cc(9)))).toThrow(/doesn't exist/);
+    r.store.apply(setMidi(r.mixer('crossfader', MASTER), cc(9)));
+    const positions = [0, 64, 127].map(v => {
+      r.store.apply(moveMidi(cc(9), v));
+      return r.store.project.crossfader;
+    });
+    expect(positions).toEqual([-1, 0, 1]);
+    r.store.apply(setMidi(r.mixer('crossfader', MASTER), note(5)));
+    r.store.apply(pressMidi(note(5)));
+    expect(r.store.project.crossfader).toBe(0);
+    expect(decodeMidiTarget(encodeMidiTarget(r.mixer('crossfader', MASTER)))).toEqual(r.mixer('crossfader', MASTER));
   });
 });
 

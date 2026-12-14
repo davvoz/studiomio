@@ -17,11 +17,12 @@ export interface MidiControl {
   readonly number: number;
 }
 
-export type MixerControl = 'volume' | 'pan' | 'mute' | 'solo';
+/** `crossfader` only on the master: it's the project's one. */
+export type MixerControl = 'volume' | 'pan' | 'mute' | 'solo' | 'crossfader';
 
 export type MidiTarget =
   | KeyTarget
-  /** Of the master only volume and mute. */
+  /** Of the master only volume, mute and the crossfader. */
   | { readonly kind: 'mixer'; readonly owner: ChainOwner; readonly control: MixerControl }
   | { readonly kind: 'send'; readonly owner: TrackId; readonly bus: TrackId };
 
@@ -112,4 +113,4 @@ export function decodeMidiTarget(s: string): MidiTarget | null {
   }
 }
 
-export const MIXER_CONTROLS: readonly MixerControl[] = ['volume', 'pan', 'mute', 'solo'];
+export const MIXER_CONTROLS: readonly MixerControl[] = ['volume', 'pan', 'mute', 'solo', 'crossfader'];

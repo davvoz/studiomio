@@ -2,6 +2,7 @@ import type { IdFactory, PlacementId, TrackId } from '../core/id';
 import type { Beats } from '../core/music-time';
 import * as lane from './arrangement';
 import { AudioClip } from './audio-clip';
+import type { CrossfadeSide } from './crossfader';
 import type { Clip, Color } from './clip';
 import { DEFAULT_INSTRUMENT, type DeviceSettings, type EffectSettings, type InstrumentSettings } from './device';
 import type { EffectList } from './effect-list';
@@ -15,6 +16,8 @@ export interface MixerSettings {
   readonly pan: number;
   readonly mute: boolean;
   readonly solo: boolean;
+  /** The crossfader's side the channel is on (absent: neither, the crossfader doesn't touch it). */
+  readonly crossfade?: CrossfadeSide;
 }
 
 export const DEFAULT_MIXER: MixerSettings = { volumeDb: 0, pan: 0, mute: false, solo: false };

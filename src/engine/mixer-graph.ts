@@ -1,6 +1,7 @@
 import type { DeviceId, TrackId } from '../core/id';
 import { isArpType } from '../devices/arp/arp';
 import { isModulatorType } from '../devices/modulators/modulators';
+import { crossfadeGain } from '../model/crossfader';
 import type { EffectSettings } from '../model/device';
 import { MASTER, type ChainOwner, type Project } from '../model/project';
 import { sidechainLinks } from '../model/sidechain';
@@ -88,7 +89,7 @@ interface SendWire {
 }
 
 /** A track's mixer channel: effects → `tap` → volume → volume modulation → pan →
- *  mute/solo → meter → output (the master, or the channel of the group containing the track).
+ *  mute/solo and crossfader → meter → output (the master, or the channel of the group containing the track).
  *  From `tap` the sound is taken for the other channels' sidechain. The pan modulation is
  *  a constant source added to the pan. The sends start after the pan (post-fader, as
  *  in Live) and go through their own gate, which the buses' solo leaves open. */
@@ -107,7 +108,7 @@ class ChannelStrip {
   /** The modulations of the LFOs and envelopes, one per channel: gains in a row between the fader and
    *  the volume modulation, constant sources added to the pan. */
   private readonly channels = new Map<string, { readonly volume?: GainNodeLike; readonly pan?: ConstantSourceNodeLike }>();
-  private applied: { mixer: MixerSettings; audible: boolean; sending: boolean } | null = null;
+  private applied: { mixer: MixerSettings; audible: boolean; sending: boolean; crossfade: number } | null = null;
   private output: AudioNodeLike;
 
   constructor(private readonly graph: AudioGraph, effects: EffectHost, output: AudioNodeLike, readonly meter: Meter | null) {
@@ -133,15 +134,17 @@ class ChannelStrip {
     metered(this.gate, output, meter);
   }
 
-  apply(mixer: MixerSettings, audible: boolean, sending: boolean): void {
+  /** `crossfade`: the crossfader's gain on the channel (1 off it); it lowers the sends too, so a
+   *  side faded out doesn't keep playing in the buses. */
+  apply(mixer: MixerSettings, audible: boolean, sending: boolean, crossfade = 1): void {
     const a = this.applied;
-    if (a?.mixer === mixer && a.audible === audible && a.sending === sending) return;
+    if (a?.mixer === mixer && a.audible === audible && a.sending === sending && a.crossfade === crossfade) return;
     const t = this.graph.currentTime, setParam = a === null ? setNow : glideTo;
     setParam(this.fader.gain, dbToGain(mixer.volumeDb), t);
     setParam(this.panner.pan, Math.max(-1, Math.min(1, mixer.pan)), t);
-    setParam(this.gate.gain, audible ? 1 : 0, t);
-    setParam(this.sendGate.gain, sending ? 1 : 0, t);
-    this.applied = { mixer, audible, sending };
+    setParam(this.gate.gain, audible ? crossfade : 0, t);
+    setParam(this.sendGate.gain, sending ? crossfade : 0, t);
+    this.applied = { mixer, audible, sending, crossfade };
   }
 
   /** The open sends, per bus: level in dB and the bus input. The others are disconnected. */
@@ -282,14 +285,14 @@ export class MixerGraph {
       const strip = this.strip(t.id);
       // the group comes before its tracks: its channel is already there
       strip.route(t.group ? this.strip(t.group).input : this.bus);
-      strip.apply(t.mixer, audible.has(t.id), sending.has(t.id));
+      strip.apply(t.mixer, audible.has(t.id), sending.has(t.id), crossfadeGain(t.mixer.crossfade, project.crossfader));
       strip.chain.sync(audioEffects(t.effects), project.tempo.bpm);
       strip.syncSends(this.sendsOf(t, present));
     }
     for (const b of project.buses) {
       const strip = this.strip(b.id);
       strip.route(this.bus);
-      strip.apply(b.mixer, audible.has(b.id), false);
+      strip.apply(b.mixer, audible.has(b.id), false, crossfadeGain(b.mixer.crossfade, project.crossfader));
       strip.chain.sync(audioEffects(b.effects), project.tempo.bpm);
     }
     this.masterChain.sync(audioEffects(project.masterEffects), project.tempo.bpm);
