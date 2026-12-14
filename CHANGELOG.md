@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.85] - 2026-12-14
+
 ### Added
 - A group's slot in the session has the colours in its menu: the colour goes to all the clips of the
   group's tracks in that row, in one undo step. When the clips of a row share a colour, the group's slot
