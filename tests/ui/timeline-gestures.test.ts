@@ -214,14 +214,18 @@ describe('box selection', () => {
 });
 
 describe('the loop in the ruler', () => {
-  it('a click turns it on or off; the body moves it; outside draws a new one', () => {
+  it('a click selects it without turning it off (as in Live); outside deselects it; the body moves it; outside draws a new one', () => {
     const h = harness(1);
     h.store.apply(setLoopRegion({ start: 4, end: 8, enabled: false }));
     const click = new LoopRegionGesture(h.host, at(120, 5));
     expect(click.cursor).toBe('grabbing');
     click.move(at(121, 5));
     click.end();
-    expect(h.store.project.loop.enabled).toBe(true);
+    expect(h.store.project.loop.enabled).toBe(false);
+    expect(h.ui.selectedLoop).toBe('arrangement');
+    new LoopRegionGesture(h.host, at(400, 5)).end();
+    expect(h.ui.selectedLoop).toBeNull();
+    h.store.apply(setLoopRegion({ enabled: true }));
     const body = new LoopRegionGesture(h.host, at(120, 5));
     body.move(at(160, 5));
     body.move(at(200, 5));

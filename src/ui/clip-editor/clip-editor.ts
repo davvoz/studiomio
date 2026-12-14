@@ -15,7 +15,9 @@ import { pointerIn, type Pointer } from '../kit/pointer';
 import { takeWheel, wheelBeats } from '../kit/wheel';
 import type { UiState } from '../ui-state';
 import type { PeakStore } from '../waveform';
-import { BeatAxis, clipSpan, playheadIn, seekBeatOf } from './clip-geometry';
+import { bindLoopKeys } from '../loop-keys';
+import { BeatAxis, clipSpan, playheadIn, seekBeatOf, withLoopToggled } from './clip-geometry';
+import { clipLoopKeys } from './clip-frame';
 import { ClipPanel } from './clip-panel';
 import { editorCursor, editorGestureFor, editorHit, type EditorGesture, type EditorHit, type EditorHost } from './editor-gestures';
 import { editorMenu } from './editor-menu';
@@ -56,6 +58,8 @@ export class ClipEditor implements EditorHost {
   private gesture: EditorGesture | null = null;
   private dirty = true;
   private fitPending = false;
+  /** The loop's selection as last drawn. */
+  private loopShown = false;
 
   /** The modulation row (to show a parameter from its menu). */
   get modulation(): ModulationEditor {
@@ -110,9 +114,15 @@ export class ClipEditor implements EditorHost {
       if (this.fitPending) this.fit();
       this.invalidate();
     }).observe(wrap);
+    bindLoopKeys(this.element, clipLoopKeys(this, () => {
+      const clip = this.loopSelected && this.clip();
+      return clip ? { clip, grid: this.grid, width: this.surface.width } : null;
+    }));
     this.bind(this.surface.canvas);
     deps.store.onChange(() => this.sync());
     deps.ui.onGridChange(() => this.invalidate());
+    // the loop deselected elsewhere (a click on the timeline) loses its border here too
+    deps.ui.onChange(() => { if (this.loopSelected !== this.loopShown) this.invalidate(); });
     requestAnimationFrame(this.frame);
   }
 
@@ -197,6 +207,15 @@ export class ClipEditor implements EditorHost {
     this.invalidate();
   }
 
+  selectLoop(on: boolean): void {
+    this.deps.ui.selectLoop(on ? 'clip' : null);
+    this.invalidate();
+  }
+
+  private get loopSelected(): boolean {
+    return this.isOpen && this.deps.ui.selectedLoop === 'clip';
+  }
+
   invalidate(): void {
     this.dirty = true;
   }
@@ -245,12 +264,13 @@ export class ClipEditor implements EditorHost {
       if (t) {
         const clip = this.gesture ? this.gesture.preview(t.clip) : t.clip;
         const { project } = this.deps.store;
+        this.loopShown = this.loopSelected;
         paintEditor({
           g: this.surface.g, width: this.surface.width, height: this.surface.height, axis: this._axis,
           clip, duration: sampleDuration(t.sample), transients: this.transients(),
           peaks: this.deps.peaks.get(t.sample.id, clip.reversed), tempo: project.tempo, signature: project.signature,
           grid: this.grid, selectedMarker: this.selected, hoverTransient: this.hover,
-          playhead: playheadIn(t.found, engine),
+          playhead: playheadIn(t.found, engine), loopSelected: this.loopShown,
         });
       }
     }
@@ -273,6 +293,7 @@ export class ClipEditor implements EditorHost {
       this.element.focus();
       el.setPointerCapture(e.pointerId);
       if (h.hit.kind !== 'marker' && h.hit.kind !== 'transient') this.selected = -1;
+      if (h.hit.kind !== 'loop') this.selectLoop(false);
       const make = editorGestureFor[h.hit.kind] as (host: EditorHost, c: AudioClip, hit: EditorHit, p: Pointer) => EditorGesture;
       this.gesture = make(this, h.clip, h.hit, p);
       el.style.cursor = this.gesture.cursor;
@@ -313,14 +334,24 @@ export class ClipEditor implements EditorHost {
     // as on its modulation lane: Ctrl zooms, otherwise it scrolls the time (Shift+wheel on Windows comes as deltaX)
     el.addEventListener('wheel', e => this.setAxis(wheelBeats(this._axis, takeWheel(e), pointerIn(e, el).x)), { passive: false });
     // the editor's keys: they take priority over the timeline's
-    this.element.addEventListener('keydown', e => {
-      if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'SELECT') return;
-      if (e.key === 'Escape') { e.stopPropagation(); this.close(); }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && this.selected >= 0) {
-        e.stopPropagation();
-        e.preventDefault();
-        this.commands.deleteMarker();
-      }
-    });
+    this.element.addEventListener('keydown', e => this.keydown(e));
+  }
+
+  private keydown(e: KeyboardEvent): void {
+    const tag = (e.target as HTMLElement).tagName;
+    if (tag === 'INPUT' || tag === 'SELECT') return;
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      this.close();
+      return;
+    }
+    // Ctrl+L, as in Live's clip view: the clip's loop, not the arrangement's
+    const toggleLoop = e.key.toLowerCase() === 'l' && (e.ctrlKey || e.metaKey) && !e.shiftKey;
+    const deleteMarker = (e.key === 'Delete' || e.key === 'Backspace') && this.selected >= 0;
+    if (!toggleLoop && !deleteMarker) return;
+    e.stopPropagation();
+    e.preventDefault();
+    if (toggleLoop) this.commit('Clip loop', withLoopToggled);
+    else this.commands.deleteMarker();
   }
 }

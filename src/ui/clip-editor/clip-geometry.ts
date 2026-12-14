@@ -38,6 +38,15 @@ export class BeatAxis {
   }
 }
 
+/** The axis scrolled to show [start, end) in `width` pixels (centred; its start, if it doesn't
+ *  fit), or null if it's already in view. */
+export function revealingRange(axis: BeatAxis, start: Beats, end: Beats, width: number): BeatAxis | null {
+  const from = axis.xToBeat(0), to = axis.xToBeat(width);
+  if (start >= from && end <= to) return null;
+  const span = to - from, len = end - start;
+  return axis.scrolled(len >= span ? start - span * 0.05 : start - (span - len) / 2);
+}
+
 /** Clip beat → sample second: with warp it goes through the markers, without it the sample
  *  flows at the project's tempo at the speed given by the transpose (as in the engine). */
 export function contentToSeconds(clip: AudioClip, tempo: TempoMap): (b: Beats) => Seconds {
@@ -78,6 +87,18 @@ export function withLoopMoved<C extends Clip>(clip: C, start: Beats, end: Beats)
   const looped = withLoopSafe(clip, start, end);
   return withRegionSafe(looped, clip.region.start + shift, clip.region.end + shift);
 }
+
+/** The loop moved with the arrows to [start, end): moved (`resized` false) it carries the start marker
+ *  as when dragged whole, resized only its end changes. On or off, it stays as it was. */
+export function withLoopStepped<C extends Clip>(clip: C, start: Beats, end: Beats, resized: boolean): C {
+  const on = clip.loop.enabled;
+  const c = resized ? withLoopSafe(clip, start, end, on) : withLoopMoved(clip, start, end);
+  return on ? c : c.withLoop({ enabled: false, start: c.loop.start, end: c.loop.end });
+}
+
+/** The clip's loop on or off (Ctrl+L and the Loop button in the editors). */
+export const withLoopToggled = <C extends Clip>(clip: C): C =>
+  withLoopSafe(clip, clip.loop.start, clip.loop.end, !clip.loop.enabled);
 
 /** Dragging with Shift: the audio slides under marker `i`, which stays on its beat.
  *  The offset is measured on the map as it was at the start of the gesture. */

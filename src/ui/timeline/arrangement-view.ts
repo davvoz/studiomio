@@ -4,10 +4,11 @@ import type { Beats } from '../../core/music-time';
 import type { PlaybackEngine } from '../../engine/playback-engine';
 import type { AudioClip } from '../../model/audio-clip';
 import type { TimeRange } from '../../model/note-edits';
-import { addMidiClip } from '../../store/edits';
+import { addMidiClip, setLoopRegion } from '../../store/edits';
 import type { ProjectStore } from '../../store/project-store';
 import { acceptBrowserDrops } from '../browser/browser-drag';
 import { Surface } from '../kit/canvas';
+import { bindLoopKeys } from '../loop-keys';
 import type { UiState } from '../ui-state';
 import type { PeakStore } from '../waveform';
 import { geometryShowing, hitTest, type Hit } from './geometry';
@@ -85,6 +86,15 @@ export class ArrangementView implements GestureHost {
     this.bindRuler(this.ruler.canvas);
     this.bindWheel(this.element);
     this.bindDrop(lanesWrap);
+    bindLoopKeys(document, {
+      // only with the arrangement on screen (in the session the arrows move the slots)
+      selectedLoop: () => (this.ui.selectedLoop === 'arrangement' && this.element.offsetParent !== null
+        ? { loop: this.store.project.loop, grid: this.grid(), floor: 0 } : null),
+      setLoop: r => {
+        this.store.apply(setLoopRegion(r));
+        this.reveal(r.start);
+      },
+    });
     deps.store.onChange(() => this.invalidate());
     deps.engine.onSessionChange(() => this.invalidate());
     // as in Live: pressing Play again resumes Follow
@@ -149,7 +159,7 @@ export class ArrangementView implements GestureHost {
     if (this.dirty) {
       this.dirty = false;
       const grid = this.grid();
-      paintRuler(this.ruler.g, project, this.geo, this.ruler.width, this.ruler.height, grid);
+      paintRuler(this.ruler.g, project, this.geo, this.ruler.width, this.ruler.height, grid, this.ui.selectedLoop === 'arrangement');
       paintLanes(this.lanes.g, {
         project: this.gesture?.preview ?? project, geo: this.geo, width: this.lanes.width, height: this.lanes.height, grid,
         selection: this.ui.selection, range: this.ui.range, hovered: this.hovered, hidden: this.gesture?.hidden ?? new Set(), taken: engine.takenTracks, selectedTracks: this.ui.selectedTracks,
@@ -235,6 +245,7 @@ export class ArrangementView implements GestureHost {
     el.addEventListener('pointerdown', e => {
       if (this.startPan(e, el)) return;
       if (e.button === 0) this.pauseFollow();
+      this.ui.selectLoop(null);
       const hit = this.hitAt(e, el);
       if (hit.kind === 'clip' || hit.kind === 'lane') this.ui.selectTrack(hit.track);
       this.startGesture(e, el, p => gestureFor(this, hit, p));
@@ -273,6 +284,9 @@ export class ArrangementView implements GestureHost {
       const zone = rulerZoneAt(this.pointer(e, el).y);
       // a click in the scrub area moves the playhead and resumes Follow
       if (e.button === 0 && zone === 'scrub') this.ui.resumeFollow();
+      // the loop band takes the arrows (an editor keeping the focus would take them first)
+      if (zone === 'loop') (document.activeElement as HTMLElement | null)?.blur();
+      else this.ui.selectLoop(null);
       this.startGesture(e, el, p => this.rulerGesture(zone, p));
     });
     el.addEventListener('pointermove', e => {

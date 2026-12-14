@@ -3,6 +3,8 @@ import { GAIN_MAX_DB, GAIN_MIN_DB, type AudioClip, type WarpOptions } from '../.
 import { sampleDuration, type SampleRef } from '../../model/sample';
 import { scaleTempo } from '../../model/warp-tools';
 import { el } from '../dom';
+import { LOOP_TITLE } from '../loop-keys';
+import { withLoopToggled } from './clip-geometry';
 
 /** A field of a warp mode's options. */
 type Field =
@@ -77,6 +79,7 @@ export class ClipPanel {
   private readonly gain = el<HTMLInputElement>('input', { type: 'number', min: String(GAIN_MIN_DB), max: String(GAIN_MAX_DB), step: '0.5' });
   private readonly gainSlider = el<HTMLInputElement>('input', { type: 'range', min: String(GAIN_MIN_DB), max: String(GAIN_MAX_DB), step: '0.5', title: 'Clip volume (double click: 0 dB)' });
   private readonly reverse = el<HTMLButtonElement>('button', { textContent: 'Reverse', title: 'Plays the clip backwards' });
+  private readonly loop = el<HTMLButtonElement>('button', { textContent: '⟲ Loop', title: LOOP_TITLE });
   private readonly warpOnly: HTMLElement[] = [];
   private readonly origin: HTMLButtonElement;
 
@@ -102,6 +105,7 @@ export class ClipPanel {
       const on = !this.clip?.reversed;
       commit(on ? 'Reverse' : 'Reverse off', c => c.withReversed(on, this.duration));
     };
+    this.loop.onclick = () => commit('Clip loop', withLoopToggled);
     this.origin = button('1.1.1 here', 'The selected marker becomes the start of bar 1', () => {
       const i = this.selectedMarker;
       if (i >= 0) commit('Set 1.1.1', c => c.withMarkers(c.warp.markers.withOrigin(c.warp.markers.markers[i].t)));
@@ -128,7 +132,7 @@ export class ClipPanel {
       el('div', { className: 'panel-head' }, this.name, el('button', { className: 'close', textContent: '×', title: 'Close (Esc)', onclick: () => actions.close() })),
       this.info,
       el('div', { className: 'clip-gain' }, el('span', { textContent: 'Volume dB' }), this.gainSlider, this.gain),
-      el('div', { className: 'buttons' }, this.reverse,
+      el('div', { className: 'buttons' }, this.loop, this.reverse,
         button('Crop', 'Keeps only the loop (or the region, if the loop is off): the rest of the sample disappears into a new file', () => actions.crop())),
       row('Warp', this.warp),
       modeRow, this.options, tempoRow, tempoTools, warpTools,
@@ -157,6 +161,7 @@ export class ClipPanel {
     set(this.gain, String(clip.gainDb));
     set(this.gainSlider, String(clip.gainDb));
     this.reverse.classList.toggle('on', clip.reversed);
+    this.loop.classList.toggle('on', clip.loop.enabled);
     this.origin.disabled = !segment;
     for (const e of this.warpOnly) e.hidden = !clip.warp.enabled;
     this.renderOptions(clip);

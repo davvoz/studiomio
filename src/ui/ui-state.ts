@@ -10,6 +10,9 @@ import { ADAPTIVE_GRID, gridStep, TimelineGeometry, type GridSetting } from './t
 
 type UiEvents = { change: []; grid: [] };
 
+/** Whose loop brace is selected: the arrangement's, the open clip's, or none. */
+export type SelectedLoop = 'arrangement' | 'clip' | null;
+
 /** The session box a controller (the APC40, a Launchpad) plays: first track and first scene,
  *  width and height (Live's "red box"). */
 export interface SessionRing {
@@ -47,6 +50,7 @@ export class UiState {
   private _keyboardTracks: ReadonlySet<TrackId> = new Set();
   private _tracksFocused = false;
   private _edited: ClipRef | null = null;
+  private _loop: SelectedLoop = null;
   private readonly events = new Emitter<UiEvents>();
 
   get geometry(): TimelineGeometry { return this._geometry; }
@@ -84,6 +88,8 @@ export class UiState {
   get midiMapping(): boolean { return this._midiMapping; }
   /** The target chosen with MIDI on, waiting for its control. */
   get midiTarget(): MidiTarget | null { return this._midiTarget; }
+  /** The loop brace clicked, as in Live: the arrows move it (see loop-keys). */
+  get selectedLoop(): SelectedLoop { return this._loop; }
 
   onChange(fn: () => void): Unsubscribe {
     return this.events.on('change', fn);
@@ -96,6 +102,8 @@ export class UiState {
 
   select(ids: Iterable<PlacementId>, range: TimeRange | null = null): void {
     this._selection = new Set(ids);
+    // choosing clips takes the arrows away from the loop
+    this._loop = null;
     if (this._selection.size) this._tracksFocused = false;
     this._range = range && range.end > range.start ? range : null;
     this.events.emit('change');
@@ -252,6 +260,13 @@ export class UiState {
   setEditedClip(ref: ClipRef | null): void {
     if (ref === this._edited) return;
     this._edited = ref;
+    if (this._loop === 'clip') this._loop = null;
+    this.events.emit('change');
+  }
+
+  selectLoop(loop: SelectedLoop): void {
+    if (loop === this._loop) return;
+    this._loop = loop;
     this.events.emit('change');
   }
 }

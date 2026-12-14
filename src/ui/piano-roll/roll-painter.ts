@@ -38,6 +38,8 @@ export interface RollPaint {
   readonly time: TimeRange | null;
   /** The notes with a name (the drum machine's pads): their rows are lighter. */
   readonly named: ReadonlyMap<number, string> | null;
+  /** The loop brace is selected (the arrows move it). */
+  readonly loopSelected?: boolean;
 }
 
 export function paintRoll(p: RollPaint): void {
@@ -67,7 +69,7 @@ export function paintRoll(p: RollPaint): void {
   }
   g.restore();
   paintVelocity(p, bottom);
-  paintClipRuler(g, axis, width, clip, p.signature);
+  paintClipRuler(g, axis, width, clip, p.signature, p.loopSelected);
   if (p.playhead !== null) {
     g.fillStyle = COLORS.playhead;
     g.fillRect(Math.round(axis.beatToX(p.playhead)) - 0.5, 0, 2, height);

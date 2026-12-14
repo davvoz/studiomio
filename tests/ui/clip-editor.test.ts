@@ -6,7 +6,7 @@ import { AudioClip } from '../../src/model/audio-clip';
 import { WarpMarkers } from '../../src/model/warp-markers';
 import { autoWarp, firstHit, followTempo, scaleTempo } from '../../src/model/warp-tools';
 import {
-  BeatAxis, contentBeatAt, contentToSeconds, secondsToContent, shiftAudioUnderMarker, timelineBeatOf, withLoopMoved, withLoopSafe, withRegionSafe,
+  BeatAxis, contentBeatAt, contentToSeconds, secondsToContent, shiftAudioUnderMarker, timelineBeatOf, revealingRange, withLoopMoved, withLoopSafe, withLoopStepped, withLoopToggled, withRegionSafe,
 } from '../../src/ui/clip-editor/clip-geometry';
 import { sampleRef } from '../helpers/fixtures';
 
@@ -85,6 +85,24 @@ describe('editor: computations', () => {
     const back = withLoopMoved(c.withLoop({ ...c.loop, enabled: false }), 0.5, 2.5);
     expect(back.loop).toEqual({ enabled: true, start: 0.5, end: 2.5 });
     expect(back.region).toEqual({ start: -0.5, end: 4.5 });
+  });
+
+  it('the loop moved with the arrows: moved it carries the start, resized it doesn\'t, off it stays off', () => {
+    const c = withLoopSafe(clip.withRegion({ start: 1, end: 6 }), 2, 4);
+    expect(withLoopStepped(c, 4, 6, false).region.start).toBe(3);
+    const longer = withLoopStepped(c, 2, 8, true);
+    expect([longer.loop.end, longer.region.start]).toEqual([8, 1]);
+    const off = withLoopStepped(c.withLoop({ ...c.loop, enabled: false }), 4, 6, false);
+    expect(off.loop).toEqual({ enabled: false, start: 4, end: 6 });
+    expect(withLoopToggled(c).loop.enabled).toBe(false);
+    expect(withLoopToggled(withLoopToggled(c)).loop).toEqual(c.loop);
+  });
+
+  it('the view follows a loop leaving it: centred, or from its start if it doesn\'t fit', () => {
+    const axis = new BeatAxis(40, 0); // 400 px = beats 0–10
+    expect(revealingRange(axis, 2, 6, 400)).toBeNull();
+    expect(revealingRange(axis, 12, 16, 400)!.startBeat).toBe(9);
+    expect(revealingRange(axis, 20, 40, 400)!.startBeat).toBe(19.5);
   });
 
   it('Shift+drag: the audio slides under the marker, the beat stays', () => {

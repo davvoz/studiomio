@@ -4,7 +4,7 @@ import { TimeSignature } from '../../src/core/music-time';
 import { MidiClip } from '../../src/model/midi-clip';
 import { BeatAxis } from '../../src/ui/clip-editor/clip-geometry';
 import {
-  FRAME, FlagGesture, IdleGesture, LoopBandGesture, PanGesture, frameCursor, frameGestureFor, frameHit, paintBeatGrid, paintClipRuler,
+  FRAME, FlagGesture, IdleGesture, clipLoopKeys, LoopBandGesture, PanGesture, frameCursor, frameGestureFor, frameHit, paintBeatGrid, paintClipRuler,
   type ClipHost,
 } from '../../src/ui/clip-editor/clip-frame';
 import type { Pointer } from '../../src/ui/kit/pointer';
@@ -15,16 +15,17 @@ const at = (x: number, y: number, mods: Partial<Pointer> = {}): Pointer => ({ x,
 /** A 4-beat looping clip, 40 px per beat from beat 0; the host applies the commits to it. */
 function editor(step: number | null = 0.5) {
   let clip = MidiClip.empty('c1' as ClipId, 'Clip', '#fff', 4);
-  const labels: string[] = [], seeks: number[] = [];
+  const labels: string[] = [], seeks: number[] = [], loopSelections: boolean[] = [];
   const host: ClipHost<MidiClip> = {
     axis: new BeatAxis(40, 0),
     snapStep: p => (p.alt ? null : step),
     commit: (label, fn) => { labels.push(label); clip = fn(clip); },
     seekContent: b => seeks.push(b),
     setAxis: () => {},
+    selectLoop: on => loopSelections.push(on),
     invalidate: () => {},
   };
-  return { host, labels, seeks, get clip() { return clip; } };
+  return { host, labels, seeks, loopSelections, get clip() { return clip; } };
 }
 
 describe('the clip editor\'s ruler', () => {
@@ -66,13 +67,20 @@ describe('the clip editor\'s ruler', () => {
     expect(cancelled.preview(e.clip)).toBe(e.clip);
   });
 
-  it('the loop band: a click turns it off, the body carries the start along, an edge doesn\'t', () => {
+  it('the loop band: a click selects it (as in Live it doesn\'t turn it off), outside deselects it', () => {
     const e = editor();
     const click = new LoopBandGesture(e.host, e.clip.loop, 'body', at(80, 2));
     expect(click.cursor).toBe('grabbing');
     click.move(at(81, 2));
     click.end();
-    expect(e.clip.loop.enabled).toBe(false);
+    new LoopBandGesture(e.host, e.clip.loop, 'outside', at(400, 2)).end();
+    expect(e.clip.loop.enabled).toBe(true);
+    expect(e.labels).toEqual([]);
+    expect(e.loopSelections).toEqual([true, false]);
+  });
+
+  it('the loop band dragged: the body carries the start along, an edge doesn\'t; dragged, it\'s selected', () => {
+    const e = editor();
     const body = new LoopBandGesture(e.host, e.clip.loop, 'body', at(80, 2));
     body.move(at(120, 2));
     expect(body.preview(e.clip).loop.start).toBe(1);
@@ -87,7 +95,23 @@ describe('the clip editor\'s ruler', () => {
     empty.cancel();
     expect(empty.preview(e.clip)).toBe(e.clip);
     empty.end();
-    expect(e.labels).toHaveLength(3);
+    expect(e.labels).toHaveLength(2);
+    expect(e.loopSelections.every(Boolean)).toBe(true);
+  });
+
+  it('the arrows on the selected loop: one undo step each, the view follows; not selected, nothing', () => {
+    const e = editor();
+    let selected = false;
+    const axes: number[] = [];
+    const keys = clipLoopKeys({ ...e.host, setAxis: a => axes.push(a.startBeat) }, () => (selected ? { clip: e.clip, grid: 0.5, width: 400 } : null));
+    expect(keys.selectedLoop()).toBeNull();
+    selected = true;
+    expect(keys.selectedLoop()).toEqual({ loop: e.clip.loop, grid: 0.5 });
+    keys.setLoop({ start: 4, end: 8 }, false);
+    expect([e.clip.loop.start, e.clip.loop.end, e.clip.region.start]).toEqual([4, 8, 4]);
+    keys.setLoop({ start: 4, end: 16 }, true);
+    expect(e.labels).toEqual(['Clip loop', 'Clip loop']);
+    expect(axes).toEqual([3.5]); // beats 0–10 on screen: 4–8 is in view, 4–16 doesn't fit and shows from its start
   });
 
   it('a click on the ruler moves the cursor there; elsewhere and when dragged it doesn\'t; idle does nothing', () => {
@@ -122,5 +146,9 @@ describe('painting the frame', () => {
     const g = fakeContext();
     paintClipRuler(g, new BeatAxis(40, 0), 400, off, sig);
     expect(g.calls.filter(c => c === 'fill')).toHaveLength(2);
+    expect(g.calls).not.toContain('strokeRect');
+    const selected = fakeContext();
+    paintClipRuler(selected, new BeatAxis(40, 0), 400, off, sig, true);
+    expect(selected.calls).toContain('strokeRect');
   });
 });

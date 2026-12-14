@@ -293,8 +293,10 @@ export class MarqueeGesture implements Gesture {
   }
 }
 
-/** In the ruler's top band: from the edges the loop lengthens or shortens keeping the
- *  other end still, from the body it's moved, outside a new one is drawn; a click turns it on or off. */
+/** In the ruler's loop band: from the edges the loop lengthens or shortens keeping the
+ *  other end still, from the body it's moved, outside a new one is drawn. As in Live a click on it
+ *  selects it (the arrows then move it, see loop-keys) and doesn't turn it off: that's Ctrl+L
+ *  or the Loop button. A click outside it deselects it. */
 export class LoopRegionGesture implements Gesture {
   readonly cursor: string;
   readonly hidden = NONE;
@@ -320,8 +322,8 @@ export class LoopRegionGesture implements Gesture {
   }
 
   end(): void {
-    const { store } = this.host;
-    if (!this.moved) store.apply(setLoopRegion({ enabled: !store.project.loop.enabled }));
+    const { store, ui } = this.host;
+    ui.selectLoop(this.moved || this.part !== 'outside' ? 'arrangement' : null);
     store.endMerge();
   }
 

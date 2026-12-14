@@ -6,8 +6,9 @@ import type { Clip } from '../../model/clip';
 import { dragLoop, LOOP_CURSOR, loopPartAt, type BeatRange, type LoopPart } from '../loop-drag';
 import { moved, type Pointer } from '../kit/pointer';
 import { drawnGridStep, rulerZoom, snapTo } from '../timeline/geometry';
-import { COLORS } from '../timeline/painters';
-import { withLoopMoved, withLoopSafe, withRegionSafe, type BeatAxis } from './clip-geometry';
+import { COLORS, paintLoopBrace } from '../timeline/painters';
+import type { LoopKeysHost } from '../loop-keys';
+import { revealingRange, withLoopMoved, withLoopSafe, withLoopStepped, withRegionSafe, type BeatAxis } from './clip-geometry';
 
 /** Ruler bands, from the top. */
 export const FRAME = { loopBand: 10, ruler: 28 } as const;
@@ -22,6 +23,8 @@ export interface ClipHost<C extends Clip> {
   /** Moves the timeline cursor to where the clip plays beat `content`. */
   seekContent(content: Beats): void;
   setAxis(axis: BeatAxis): void;
+  /** Selects (or deselects) the clip's loop brace: selected, the arrows move it. */
+  selectLoop(on: boolean): void;
   invalidate(): void;
 }
 
@@ -90,7 +93,9 @@ export class FlagGesture<C extends Clip> implements ClipGesture<C> {
   }
 }
 
-/** The clip's loop band: edges, body and outside as on the timeline's ruler; a click turns it on or off. */
+/** The clip's loop band: edges, body and outside as on the timeline's ruler. As in Live a click
+ *  selects the loop (the arrows then move it) and doesn't turn it off: that's the Loop button or
+ *  Ctrl+L in the editor. A click outside it deselects it. */
 export class LoopBandGesture<C extends Clip> implements ClipGesture<C> {
   readonly cursor: string;
   private dragged = false;
@@ -111,7 +116,7 @@ export class LoopBandGesture<C extends Clip> implements ClipGesture<C> {
 
   end(): void {
     const r = this.range;
-    if (!this.dragged) return this.host.commit('Clip loop', c => withLoopSafe(c, c.loop.start, c.loop.end, !c.loop.enabled));
+    this.host.selectLoop(this.dragged || this.part !== 'outside');
     if (r) this.host.commit('Clip loop', c => this.applied(c, r));
   }
 
@@ -129,6 +134,21 @@ export class LoopBandGesture<C extends Clip> implements ClipGesture<C> {
   private applied(clip: C, r: BeatRange): C {
     return this.part === 'body' ? withLoopMoved(clip, r.start, r.end) : withLoopSafe(clip, r.start, r.end);
   }
+}
+
+/** The clip's loop under the arrows (see loop-keys), for both editors: `selected` gives the
+ *  clip, the grid and the canvas width, or null if the loop isn't selected. The view follows the loop. */
+export function clipLoopKeys<C extends Clip>(
+  host: ClipHost<C>, selected: () => { readonly clip: C; readonly grid: Beats; readonly width: number } | null,
+): LoopKeysHost {
+  return {
+    selectedLoop: () => { const s = selected(); return s && { loop: s.clip.loop, grid: s.grid }; },
+    setLoop: (r, resized) => {
+      host.commit('Clip loop', c => withLoopStepped(c, r.start, r.end, resized));
+      const s = selected(), axis = s && revealingRange(host.axis, s.clip.loop.start, s.clip.loop.end, s.width);
+      if (axis) host.setAxis(axis);
+    },
+  };
 }
 
 /** Dragging moves the view. On the ruler (`onRuler`) it also zooms as in Live: down zooms in,
@@ -233,12 +253,12 @@ export function paintBeatGrid(
 }
 
 /** Ruler: the clip's loop, bar numbers, start and end flags. */
-export function paintClipRuler(g: CanvasRenderingContext2D, axis: BeatAxis, width: number, clip: Clip, signature: TimeSignature): void {
+export function paintClipRuler(
+  g: CanvasRenderingContext2D, axis: BeatAxis, width: number, clip: Clip, signature: TimeSignature, loopSelected = false,
+): void {
   g.fillStyle = COLORS.ruler;
   g.fillRect(0, 0, width, FRAME.ruler);
-  const lx0 = axis.beatToX(clip.loop.start), lx1 = axis.beatToX(clip.loop.end);
-  g.fillStyle = clip.loop.enabled ? COLORS.loop : COLORS.loopOff;
-  g.fillRect(lx0, 1, lx1 - lx0, FRAME.loopBand - 2);
+  paintLoopBrace(g, axis.beatToX(clip.loop.start), axis.beatToX(clip.loop.end), 1, FRAME.loopBand - 2, clip.loop.enabled, loopSelected);
   // ticks under the numbers: longer on the beats than on the subdivisions
   const bar = signature.beatsPerBar;
   const tick = [0.25, 0.5, 1, bar].find(s => s * axis.pxPerBeat >= 6) ?? bar;

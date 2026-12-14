@@ -7,6 +7,7 @@ import { MidiTrack } from '../../model/track';
 import type { Clipboard } from '../../store/clipboard';
 import { findClip, updateClipAt, type ClipRef, type FoundClip } from '../../store/clip-ref';
 import type { Edit, ProjectStore } from '../../store/project-store';
+import { clipLoopKeys } from '../clip-editor/clip-frame';
 import { BeatAxis, playheadIn, seekBeatOf } from '../clip-editor/clip-geometry';
 import { showContextMenu } from '../context-menu';
 import type { DrawMode } from '../draw-mode';
@@ -14,6 +15,7 @@ import { addHeightHandle } from '../editor-height';
 import { targetDevices, trackChain } from '../envelopes/mod-targets';
 import { ModulationEditor } from '../envelopes/modulation-editor';
 import { bindKeys, type Binding } from '../keymap';
+import { bindLoopKeys } from '../loop-keys';
 import { Surface } from '../kit/canvas';
 import { pointerIn, type Pointer } from '../kit/pointer';
 import { takeWheel, wheelBeats } from '../kit/wheel';
@@ -67,6 +69,7 @@ const ROLL_KEYS: readonly Binding<RollCommands>[] = [
   { key: 'arrowdown', shift: true, run: r => r.transpose(-12) },
   { key: 'arrowleft', run: r => r.nudge(-1) },
   { key: 'arrowright', run: r => r.nudge(1) },
+  { key: 'l', ctrl: true, run: r => r.toggleLoop() },
   { key: 'q', run: r => r.quantize() },
   { key: 'b', run: r => r.toggleDraw() },
   { key: 'f', run: r => r.toggleFold() },
@@ -94,6 +97,8 @@ export class PianoRoll implements RollHost {
   private time: TimeRange | null = null;
   private dirty = true;
   private fitPending = false;
+  /** The loop's selection as last drawn. */
+  private loopShown = false;
   /** The notes' names given by the instrument (the drum machine), or null. */
   private names: NoteNames | null = null;
   noteLength: Beats = 0.25;
@@ -137,6 +142,7 @@ export class PianoRoll implements RollHost {
       transpose: n => commands.transpose(n),
       scaleTime: f => commands.scaleTime(f),
       duplicateLoop: () => commands.duplicateLoop(),
+      toggleLoop: () => commands.toggleLoop(),
       openInstrument: () => { const t = this.target(); if (t) deps.openInstrument(t.track.id); },
       takeSound: () => { const t = this.target(); if (t) this.commit('Clip sound', c => c.withSound(t.track.instrument)); },
       clearSound: () => this.commit('Remove the clip sound', c => c.withSound(null)),
@@ -176,10 +182,17 @@ export class PianoRoll implements RollHost {
     this.bind(this.surface.canvas);
     this.keyboard.element.addEventListener('wheel', e => this.wheel(e, 0, true), { passive: false });
     this.keyboard.element.title = 'Ctrl+wheel: vertical zoom';
+    // before the notes' keys: with the loop selected the arrows are its
+    bindLoopKeys(this.element, clipLoopKeys(this, () => {
+      const clip = this.loopSelected && this.clip();
+      return clip ? { clip, grid: this.grid, width: this.surface.width } : null;
+    }));
     bindKeys(this.element, commands, ROLL_KEYS, true);
     deps.store.onChange(() => this.sync());
     deps.drawMode.onChange(() => this.sync());
     deps.ui.onGridChange(() => this.invalidate());
+    // the loop deselected elsewhere (a click on the timeline) loses its border here too
+    deps.ui.onChange(() => { if (this.loopSelected !== this.loopShown) this.invalidate(); });
     requestAnimationFrame(this.frame);
   }
 
@@ -286,6 +299,15 @@ export class PianoRoll implements RollHost {
   setAxis(axis: BeatAxis): void {
     this._axis = axis;
     this.invalidate();
+  }
+
+  selectLoop(on: boolean): void {
+    this.deps.ui.selectLoop(on ? 'clip' : null);
+    this.invalidate();
+  }
+
+  private get loopSelected(): boolean {
+    return this.isOpen && this.deps.ui.selectedLoop === 'clip';
   }
 
   invalidate(): void {
@@ -398,11 +420,13 @@ export class PianoRoll implements RollHost {
       if (t) {
         const clip = this.gesture ? this.gesture.preview(t.clip) : t.clip;
         const { g, width, height } = this.surface;
+        this.loopShown = this.loopSelected;
         paintRoll({
           g, width, height, axis: this._axis, pitches: this._pitches, clip,
           selection: this.gesture?.previewSelection?.() ?? this._selection,
           signature: this.deps.store.project.signature, grid: this.grid,
           playhead: playheadIn(t.found, engine), insert: this.insert, time: this.gesture ? null : this.time, named: this.names,
+          loopSelected: this.loopShown,
         });
         this.gesture?.paint?.(g);
       }
@@ -425,6 +449,8 @@ export class PianoRoll implements RollHost {
       e.preventDefault();
       this.element.focus();
       el.setPointerCapture(e.pointerId);
+      // outside the loop band the arrows go back to the notes
+      if (h.hit.kind !== 'loop') this.selectLoop(false);
       const make = rollGestureFor[h.hit.kind] as (host: RollHost, c: MidiClip, hit: RollHit, p: Pointer) => RollGesture;
       this.gesture = make(this, h.clip, h.hit, p);
       el.style.cursor = this.gesture.cursor;

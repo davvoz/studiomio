@@ -35,6 +35,8 @@ export interface EditorPaint {
   readonly hoverTransient: Seconds | null;
   /** Clip beat under the playhead, if the clip is playing. */
   readonly playhead: Beats | null;
+  /** The loop brace is selected (the arrows move it). */
+  readonly loopSelected?: boolean;
 }
 
 export function paintEditor(p: EditorPaint): void {
@@ -53,7 +55,7 @@ export function paintEditor(p: EditorPaint): void {
   g.fillStyle = C.regionShade;
   g.fillRect(0, top, rx0, height - top);
   g.fillRect(rx1, top, width - rx1, height - top);
-  paintClipRuler(g, axis, width, clip, p.signature);
+  paintClipRuler(g, axis, width, clip, p.signature, p.loopSelected);
   g.fillStyle = C.strip;
   g.fillRect(0, LAYOUT.ruler, width, LAYOUT.strip);
   paintTransients(p, toBeat);

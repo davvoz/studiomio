@@ -18,7 +18,7 @@ import { CLIP_HEADER, drawnGridStep, FADE_HANDLE_PX, fadeHandles, type TimelineG
 export const COLORS = {
   bg: '#16191d', laneAlt: '#1a1d22', grid: 'rgba(255,255,255,0.05)', bar: 'rgba(255,255,255,0.13)',
   ruler: '#1d2025', rulerNumbers: '#23272d', rulerText: '#9aa0aa', loop: 'rgba(255,157,46,0.85)', loopOff: 'rgba(154,160,170,0.45)',
-  loopShade: 'rgba(255,157,46,0.06)', playhead: '#ff9d2e', cursor: 'rgba(232,234,238,0.6)',
+  loopSelected: '#ffffff', loopSelectedOn: '#ffc477', loopSelectedOff: 'rgba(200,205,212,0.8)', loopShade: 'rgba(255,157,46,0.06)', playhead: '#ff9d2e', cursor: 'rgba(232,234,238,0.6)',
   select: '#ffffff', clipText: '#111317', ghost: 'rgba(255,255,255,0.35)', box: 'rgba(91,141,239,0.18)',
   recording: '#d43d33',
 };
@@ -266,15 +266,26 @@ export function rulerZoneAt(y: number): RulerZone {
   return y < RULER.numbers + RULER.loop ? 'loop' : 'scrub';
 }
 
-export function paintRuler(g: CanvasRenderingContext2D, project: Project, geo: TimelineGeometry, width: number, height: number, grid: Beats): void {
+/** The loop brace; selected (the arrows move it) it's lighter, with a white border. */
+export function paintLoopBrace(g: CanvasRenderingContext2D, x0: number, x1: number, y: number, h: number, enabled: boolean, selected: boolean): void {
+  const fills = selected ? [COLORS.loopSelectedOn, COLORS.loopSelectedOff] : [COLORS.loop, COLORS.loopOff];
+  g.fillStyle = enabled ? fills[0] : fills[1];
+  g.fillRect(x0, y, x1 - x0, h);
+  if (!selected) return;
+  g.strokeStyle = COLORS.loopSelected;
+  g.lineWidth = 2;
+  g.strokeRect(Math.round(x0) + 1, y + 1, Math.max(1, Math.round(x1 - x0) - 2), h - 2);
+}
+
+export function paintRuler(
+  g: CanvasRenderingContext2D, project: Project, geo: TimelineGeometry, width: number, height: number, grid: Beats, loopSelected = false,
+): void {
   g.fillStyle = COLORS.ruler;
   g.fillRect(0, 0, width, height);
   g.fillStyle = COLORS.rulerNumbers;
   g.fillRect(0, 0, width, RULER.numbers);
   const loop = project.loop, loopTop = RULER.numbers;
-  const lx0 = geo.beatToX(loop.start), lx1 = geo.beatToX(loop.end);
-  g.fillStyle = loop.enabled ? COLORS.loop : COLORS.loopOff;
-  g.fillRect(lx0, loopTop + 1, lx1 - lx0, RULER.loop - 2);
+  paintLoopBrace(g, geo.beatToX(loop.start), geo.beatToX(loop.end), loopTop + 1, RULER.loop - 2, loop.enabled, loopSelected);
   const bar = project.signature.beatsPerBar;
   // labels every N bars, so that they don't overlap
   const labelEvery = [1, 2, 4, 8, 16, 32, 64].find(n => n * bar * geo.pxPerBeat >= 36) ?? 64;

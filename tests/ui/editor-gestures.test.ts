@@ -25,7 +25,7 @@ function editor() {
     selectMarker: i => selected.push(i),
     snapStep: p => (p.alt ? null : 0.25),
     commit: (label, fn) => { labels.push(label); clip = fn(clip); },
-    seekContent: () => {}, setAxis: () => {}, invalidate: () => {},
+    seekContent: () => {}, setAxis: () => {}, selectLoop: () => {}, invalidate: () => {},
   };
   return { host, labels, selected, get clip() { return clip; } };
 }

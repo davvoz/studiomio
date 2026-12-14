@@ -35,7 +35,7 @@ function roll(opts: { draw?: boolean; step?: number | null } = {}) {
     setInsertPoint: b => { insert = b; },
     commitNotes(label: string, change: NoteChange) { labels.push(label); clip = clip.withNotes(change.notes); this.selection = new Set(change.selected); },
     audition: p => auditions.push(p),
-    commit: () => {}, seekContent: () => {}, setAxis: () => {}, invalidate: () => {},
+    commit: () => {}, seekContent: () => {}, setAxis: () => {}, selectLoop: () => {}, invalidate: () => {},
   };
   const note = (pitch: number) => clip.notes.find(n => n.pitch === pitch)!;
   return { host, labels, auditions, note, get clip() { return clip; }, get insert() { return insert; } };

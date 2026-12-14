@@ -6,6 +6,16 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Added
+- The arrow keys move the loop, as in Live, in the arrangement and in the clip editors: click the loop
+  bar to select it, then ←/→ move it by the grid, ↑/↓ by its own length, Ctrl+←/→ shorten or lengthen
+  it, Ctrl+↑/↓ double or halve it. The view follows it; a click elsewhere gives the arrows back.
+- A Loop button in the clip editors, and Ctrl+L there, switch the clip's loop on and off.
+
+### Changed
+- A click on the orange loop bar no longer switches the loop off: it selects it (lighter, with a white
+  border). Ctrl+L or the Loop button switch it.
+
 ### Fixed
 - Ctrl+D in the arrangement didn't duplicate the clips of a group: a box selection on a group's row now
   takes the clips of its tracks, folded too, and the group's row shows the selected ones in white.

@@ -1,5 +1,6 @@
 import type { MidiClip } from '../../model/midi-clip';
 import { el } from '../dom';
+import { LOOP_TITLE } from '../loop-keys';
 
 export interface RollPanelActions {
   rename(name: string): void;
@@ -11,6 +12,8 @@ export interface RollPanelActions {
   scaleTime(factor: number): void;
   /** Doubles the loop copying its notes (Ctrl+Shift+D). */
   duplicateLoop(): void;
+  /** The clip's loop on or off (Ctrl+L). */
+  toggleLoop(): void;
   openInstrument(): void;
   /** The clip takes the instrument's current sound, to give it when it starts. */
   takeSound(): void;
@@ -28,6 +31,7 @@ export class RollPanel {
   private readonly clearSound: HTMLButtonElement;
   private readonly draw: HTMLButtonElement;
   private readonly fold: HTMLButtonElement;
+  private readonly loop: HTMLButtonElement;
 
   constructor(actions: RollPanelActions) {
     const button = (text: string, title: string, onclick: () => void) => el<HTMLButtonElement>('button', { textContent: text, title, onclick });
@@ -37,6 +41,7 @@ export class RollPanel {
     this.clearSound = button('×', 'The clip no longer changes the instrument\'s sound', () => actions.clearSound());
     this.draw = button('✎ Draw', 'Draw mode (B): a click creates a note, a click on a note removes it', () => actions.toggleDraw());
     this.fold = button('Fold', 'Fold (F): only the rows of the written notes, as in Live', () => actions.toggleFold());
+    this.loop = button('⟲ Loop', LOOP_TITLE, () => actions.toggleLoop());
     this.element.append(
       el('div', { className: 'panel-head' }, this.name, el('button', { className: 'close', textContent: '×', title: 'Close (Esc)', onclick: () => actions.close() })),
       this.info,
@@ -51,6 +56,7 @@ export class RollPanel {
       el('div', { className: 'buttons' },
         button(':2', 'Half length: notes and clip go at double speed', () => actions.scaleTime(0.5)),
         button('×2', 'Double length: notes and clip go at half speed', () => actions.scaleTime(2)),
+        this.loop,
         button('Dupl. loop', 'Duplicate loop (Ctrl+Shift+D): the loop doubles and its notes repeat in the second half', () => actions.duplicateLoop())),
       el('div', { className: 'buttons' },
         button('−8va', 'An octave down (Shift+↓)', () => actions.transpose(-12)),
@@ -72,5 +78,6 @@ export class RollPanel {
     this.clearSound.hidden = !clip.sound;
     this.draw.classList.toggle('on', drawMode);
     this.fold.classList.toggle('on', folded);
+    this.loop.classList.toggle('on', clip.loop.enabled);
   }
 }

@@ -7,8 +7,9 @@ import {
   addNote, deleteNotes, duplicateNotes, duplicateSpan, moveNotes, quantizeNotes, type NoteChange, type Selection, type TimeRange,
 } from '../../model/note-edits';
 import { copyNotes, pasteNotes, type Clipboard } from '../../store/clipboard';
-import { duplicateLoopAt, scaleMidiClipAt, type ClipRef } from '../../store/clip-ref';
+import { duplicateLoopAt, scaleMidiClipAt, updateClipAt, type ClipRef } from '../../store/clip-ref';
 import type { Edit } from '../../store/project-store';
+import { withLoopToggled } from '../clip-editor/clip-geometry';
 import type { DrawMode } from '../draw-mode';
 import type { RollHit } from './roll-gestures';
 import type { RollMenuActions } from './roll-menu';
@@ -150,6 +151,11 @@ export class RollCommands implements RollMenuActions {
   duplicateLoop(): void {
     // the clip is twice as long: it's framed whole, copy included
     if (this.view.apply('Duplicate loop', duplicateLoopAt)) this.view.refit();
+  }
+
+  /** The clip's loop on or off (Ctrl+L, as in Live's clip view). */
+  toggleLoop(): void {
+    this.view.apply('Clip loop', ref => updateClipAt<MidiClip>('Clip loop', ref, withLoopToggled));
   }
 
   toggleDraw(): void {
