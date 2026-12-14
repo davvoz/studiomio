@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.84] - 2026-12-14
+
 ### Added
 - The crossfader, as in Live: in the session mixer each track (or group, or bus) has A and B buttons to
   put it on a side, and the master has the horizontal crossfader. On the left only the A side plays, on
