@@ -6,6 +6,10 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Changed
+- Selecting the arrangement loop (a click on its bar) puts Play's start at the loop's beginning, as in
+  Live, and moving it with the arrows takes the start along.
+
 ## [0.3.83] - 2026-12-14
 
 ### Added

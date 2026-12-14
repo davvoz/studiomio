@@ -92,6 +92,7 @@ export class ArrangementView implements GestureHost {
         ? { loop: this.store.project.loop, grid: this.grid(), floor: 0 } : null),
       setLoop: r => {
         this.store.apply(setLoopRegion(r));
+        this.placeStart(r.start);
         this.reveal(r.start);
       },
     });

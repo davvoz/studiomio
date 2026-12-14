@@ -225,6 +225,7 @@ describe('the loop in the ruler', () => {
     expect(h.ui.selectedLoop).toBe('arrangement');
     new LoopRegionGesture(h.host, at(400, 5)).end();
     expect(h.ui.selectedLoop).toBeNull();
+    expect(h.starts).toEqual([4]); // selected, Play starts from the loop's beginning
     h.store.apply(setLoopRegion({ enabled: true }));
     const body = new LoopRegionGesture(h.host, at(120, 5));
     body.move(at(160, 5));
@@ -232,6 +233,7 @@ describe('the loop in the ruler', () => {
     body.end();
     body.paint();
     expect(h.store.project.loop).toMatchObject({ start: 8, end: 12 });
+    expect(h.starts).toEqual([4, 8]);
     h.store.undo();
     expect(h.store.project.loop).toMatchObject({ start: 4, end: 8 });
     const outside = new LoopRegionGesture(h.host, at(400, 5));
