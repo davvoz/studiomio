@@ -1,6 +1,7 @@
 import type { Beats } from '../core/music-time';
 import type { Placement } from '../model/arrangement';
 import type { Clip } from '../model/clip';
+import type { ClipSource } from './live-loop';
 
 /** A continuous stretch of a clip on the timeline: from `start` to `end` it plays the clip's
  *  content starting from beat `contentStart`, without jumps. */
@@ -63,6 +64,22 @@ export function clipSegmentsBetween(clip: Clip, origin: number, lo: number, hi: 
   let k = Math.max(0, Math.floor((lo - origin - firstLen) / loopLen));
   for (let start = origin + firstLen + k * loopLen; start < hi; k++, start += loopLen) {
     if (start + loopLen > lo) out.push({ start, end: start + loopLen, contentStart: loop.start });
+  }
+  return out;
+}
+
+/** The stretches of a launched clip touching [lo, hi), its live loop included: each round of the
+ *  loop plays the clip as if launched `start` beats before it, cut to the round. */
+export function sourceSegmentsBetween(clip: Clip, src: ClipSource, lo: number, hi: number): Segment[] {
+  const r = src.roll;
+  if (!r) return clipSegmentsBetween(clip, src.origin, lo, hi);
+  const out: Segment[] = [];
+  for (let round = r.anchor + Math.floor((lo - r.anchor) / r.length) * r.length; round < hi; round += r.length) {
+    const end = round + r.length;
+    for (const seg of clipSegmentsBetween(clip, round - r.start, Math.max(lo, round), Math.min(hi, end))) {
+      const start = Math.max(seg.start, round), stop = Math.min(seg.end, end);
+      if (stop - start > EPS) out.push({ start, end: stop, contentStart: seg.contentStart + (start - seg.start) });
+    }
   }
   return out;
 }

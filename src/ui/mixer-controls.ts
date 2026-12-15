@@ -4,7 +4,7 @@ import { MidiTrack } from '../model/track';
 import type { TrackId } from '../core/id';
 import { encodeMidiTarget, type MidiTarget } from '../model/midi-map';
 import type { ChainOwner } from '../model/project';
-import { addEffect } from '../store/edits';
+import { addEffect, setCrossfader } from '../store/edits';
 import type { ProjectStore } from '../store/project-store';
 import { showContextMenu, type MenuItem } from './context-menu';
 import { el } from './dom';
@@ -17,6 +17,18 @@ export function volumeSlider(store: ProjectStore, value: number, mergeKey: strin
   vol.onchange = () => store.endMerge();
   vol.ondblclick = () => set(0);
   return vol;
+}
+
+/** The horizontal crossfader: left A, right B, a double click brings it back to the middle. */
+export function crossfaderSlider(store: ProjectStore): HTMLInputElement {
+  const x = el<HTMLInputElement>('input', {
+    type: 'range', className: 'crossfader', min: '-1', max: '1', step: '0.01', value: '0',
+    title: 'Crossfader: left the tracks on A, right those on B, in the middle both (double click: the middle)',
+  });
+  x.oninput = () => store.apply(setCrossfader(Number(x.value)), { mergeKey: 'crossfader' });
+  x.onchange = () => store.endMerge();
+  x.ondblclick = () => store.apply(setCrossfader(0));
+  return x;
 }
 
 /** The control can be mapped to MIDI: it carries its target (see midi-targets). */

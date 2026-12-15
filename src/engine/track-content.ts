@@ -6,7 +6,7 @@ import { placementEnd, type Placement } from '../model/arrangement';
 import type { Clip } from '../model/clip';
 import type { Track } from '../model/track';
 import type { ScheduleWindow } from './scheduler';
-import { clipSegmentsBetween, type Segment } from './segments';
+import { sourceSegmentsBetween, type Segment } from './segments';
 import { slotClip, type Program, type ProgramSource } from './session';
 
 /** A session clip launched at `origin`. */
@@ -85,7 +85,7 @@ function sessionPieces<C extends Clip>(
 ): void {
   const clip = slotClip(track, src.clip) as C | null;
   if (!clip) return;
-  for (const seg of clipSegmentsBetween(clip, src.origin, from, to)) {
+  for (const seg of sourceSegmentsBetween(clip, src, from, to)) {
     pushPiece(out, clip, seg, Math.max(seg.start, prog.from, w.fresh), Math.min(seg.end, prog.until), seg.start);
   }
 }

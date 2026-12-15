@@ -97,8 +97,9 @@ export function mainMenu(app: App): Menu[] {
     {
       label: 'View',
       items: () => [
-        { label: 'Arrangement', shortcut: 'Tab', checked: !app.sessionView.isVisible, run: () => app.showView('arrangement') },
-        { label: 'Session', shortcut: 'Tab', checked: app.sessionView.isVisible, run: () => app.showView('session') },
+        { label: 'Arrangement', shortcut: 'Tab', checked: app.view === 'arrangement', run: () => app.showView('arrangement') },
+        { label: 'Session', shortcut: 'Tab', checked: app.view === 'session', run: () => app.showView('session') },
+        { label: 'DJ', checked: app.view === 'dj', run: () => app.showView('dj') },
         SEPARATOR,
         { label: 'Browser', shortcut: 'Ctrl+Alt+B', checked: app.browser.isOpen, run: () => app.toggleBrowser() },
         { label: 'Search the browser', shortcut: 'Ctrl+F', run: () => app.searchBrowser() },

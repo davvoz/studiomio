@@ -10,12 +10,12 @@ import { CROSSFADE_SIDES, type CrossfadeSide } from '../../model/crossfader';
 import type { MidiTarget } from '../../model/midi-map';
 import { MASTER, type ChainOwner, type Project } from '../../model/project';
 import { BusTrack, GroupTrack, MidiTrack, SEND_OFF_DB, type Track } from '../../model/track';
-import { setCrossfader, setMasterMixer, setMixer, setSend } from '../../store/edits';
+import { setMasterMixer, setMixer, setSend } from '../../store/edits';
 import type { ProjectStore } from '../../store/project-store';
 import { controlFor, type ParamControl } from '../device/controls';
 import { el } from '../dom';
 import { LevelMeter, PeakReadout, type MeterBoard } from '../meters/meter-board';
-import { automationOnRightClick, fxButton, keyboardButton, midiSlot, midiTarget, setFxCount, setVolume, volumeSlider } from '../mixer-controls';
+import { automationOnRightClick, crossfaderSlider, fxButton, keyboardButton, midiSlot, midiTarget, setFxCount, setVolume, volumeSlider } from '../mixer-controls';
 
 import type { ModTarget } from '../../model/envelope';
 import type { UiState } from '../ui-state';
@@ -175,16 +175,4 @@ export class MasterStripView {
     this.mute.classList.toggle('on', p.master.mute);
     this.crossfader.value = String(p.crossfader);
   }
-}
-
-/** The horizontal crossfader: left A, right B, a double click brings it back to the middle. */
-function crossfaderSlider(store: ProjectStore): HTMLInputElement {
-  const x = el<HTMLInputElement>('input', {
-    type: 'range', className: 'crossfader', min: '-1', max: '1', step: '0.01', value: '0',
-    title: 'Crossfader: left the tracks on A, right those on B, in the middle both (double click: the middle)',
-  });
-  x.oninput = () => store.apply(setCrossfader(Number(x.value)), { mergeKey: 'crossfader' });
-  x.onchange = () => store.endMerge();
-  x.ondblclick = () => store.apply(setCrossfader(0));
-  return x;
 }

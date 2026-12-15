@@ -49,6 +49,7 @@ import { MasterAutomation } from '../ui/master-automation';
 import { DrawMode } from '../ui/draw-mode';
 import { gridLabel, nudgeGrid, type GridSetting } from '../ui/timeline/geometry';
 import { MasterStrip } from '../ui/master-strip';
+import { DjView } from '../ui/dj/dj-view';
 import { SessionView } from '../ui/session/session-view';
 import { MeterBoard } from '../ui/meters/meter-board';
 import { deleteFocusedTracks, groupSelectedTracks, ungroupSelectedTrack } from '../ui/track-groups';
@@ -73,6 +74,9 @@ import { ProjectSession } from './project-session';
 import { MacroSprings } from '../store/macro-springs';
 import { SamplePreview } from './sample-preview';
 
+/** The views shown one in place of the others in the main area. */
+export type AppView = 'arrangement' | 'session' | 'dj';
+
 /** The application: creates the parts, connects them and implements the commands. */
 export class App implements Commands, TimelineActions {
   readonly store = new ProjectStore(starterProject('New project', randomIds), randomIds);
@@ -91,6 +95,7 @@ export class App implements Commands, TimelineActions {
   readonly pianoRoll: PianoRoll;
   readonly device: DeviceView;
   readonly sessionView: SessionView;
+  readonly djView: DjView;
   /** The browser on the left: its sources, who loads what is chosen, the view. */
   readonly catalog = new BrowserCatalog<FsFolder>(standardSources({
     instruments: INSTRUMENT_TYPES, effects: EFFECT_TYPES, user: userPresets, racks: userRacks, factoryRacks: FACTORY_RACKS, project: this.store,
@@ -98,7 +103,7 @@ export class App implements Commands, TimelineActions {
   private readonly loader: BrowserLoader;
   readonly browser: BrowserView;
   private readonly arrangementArea = Object.assign(document.createElement('div'), { className: 'arrangement' });
-  private readonly viewButtons: { arrangement: HTMLButtonElement; session: HTMLButtonElement; back: HTMLButtonElement };
+  private readonly viewButtons: { arrangement: HTMLButtonElement; session: HTMLButtonElement; dj: HTMLButtonElement; back: HTMLButtonElement };
   private readonly browserButton: HTMLButtonElement;
   private readonly bottom = new BottomPanel();
   /** Clipboard shared by timeline and piano roll. */
@@ -257,6 +262,7 @@ export class App implements Commands, TimelineActions {
       dropItem,
     });
     this.recorder.onTake(e => this.followTake(e));
+    this.djView = new DjView({ store: this.store, engine: this.audio.engine, peaks: this.peaks });
     const headers = new TrackHeaders(this.store, this.ui, headerActions, meters);
     this.arrangement.bindWheel(headers.element);
     const automation = this.automation = new MasterAutomation(this.store, this.ui, this.audio.engine, this.clipboard, this.drawMode);
@@ -270,7 +276,7 @@ export class App implements Commands, TimelineActions {
     const masterAccepts = (p: BrowserItem['payload']) => p?.kind === 'effect' || (p?.kind === 'rack' && !p.rack.instrument);
     acceptBrowserDrops(master.header, item => dropItem(item, { kind: 'chain', owner: MASTER }), { accept: item => masterAccepts(item.payload) });
     const views = Object.assign(document.createElement('div'), { className: 'views' });
-    views.append(main, this.sessionView.element);
+    views.append(main, this.sessionView.element, this.djView.element);
     // the browser on the left, next to the views and the bottom area, as in Live
     const work = Object.assign(document.createElement('div'), { className: 'work' });
     work.append(views, this.bottom.element);
@@ -282,11 +288,12 @@ export class App implements Commands, TimelineActions {
     this.viewButtons = {
       arrangement: viewButton('☰ Arr.', 'Arrangement: la timeline (Tab)', () => this.showView('arrangement')),
       session: viewButton('▦ Session', 'Session: the clips to launch, scene by scene, and the mixer (Tab)', () => this.showView('session')),
+      dj: viewButton('◎ DJ', 'DJ: the tracks on side A and on side B of the crossfader as two decks, with their waves', () => this.showView('dj')),
       back: viewButton('↩', 'Back to arrangement: the tracks taken by the session go back to playing their timeline', () => this.audio.engine.backToArrangement()),
     };
     this.viewButtons.back.className = 'back-to-arrangement';
     this.browserButton = viewButton('◧ Browser', 'Show or hide the browser (Ctrl+Alt+B)', () => this.toggleBrowser());
-    transport.addGroup(this.browserButton, this.viewButtons.arrangement, this.viewButtons.session, this.viewButtons.back);
+    transport.addGroup(this.browserButton, this.viewButtons.arrangement, this.viewButtons.session, this.viewButtons.dj, this.viewButtons.back);
     this.surfaces = this.controlSurfaces();
     this.audio.engine.onSessionChange(() => this.renderViews());
     this.audio.engine.onClipSound((track, sound) => this.store.apply(followClipSound(track, sound), { transient: true }));
@@ -476,11 +483,18 @@ export class App implements Commands, TimelineActions {
     if (!ungroupSelectedTrack(this.store, this.ui)) this.say('Choose a group (or one of its tracks) to ungroup.');
   }
 
-  /** Shows the timeline or the session (one in place of the other, as in Live). */
-  showView(view: 'arrangement' | 'session'): void {
+  /** Shows the timeline, the session or the DJ decks (one in place of the others). */
+  showView(view: AppView): void {
     this.arrangementArea.hidden = view !== 'arrangement';
     this.sessionView.show(view === 'session');
+    this.djView.show(view === 'dj');
     this.renderViews();
+  }
+
+  /** The view on screen. */
+  get view(): AppView {
+    if (this.sessionView.isVisible) return 'session';
+    return this.djView.isVisible ? 'dj' : 'arrangement';
   }
 
   toggleBrowser(): void {
@@ -549,9 +563,10 @@ export class App implements Commands, TimelineActions {
 
   private renderViews(): void {
     this.browserButton.classList.toggle('on', this.browser.isOpen);
-    const session = this.sessionView.isVisible;
-    this.viewButtons.arrangement.classList.toggle('on', !session);
-    this.viewButtons.session.classList.toggle('on', session);
+    const view = this.view;
+    this.viewButtons.arrangement.classList.toggle('on', view === 'arrangement');
+    this.viewButtons.session.classList.toggle('on', view === 'session');
+    this.viewButtons.dj.classList.toggle('on', view === 'dj');
     const taken = this.audio.engine.arrangementOverridden;
     this.viewButtons.back.disabled = !taken;
     this.viewButtons.back.classList.toggle('lit', taken);

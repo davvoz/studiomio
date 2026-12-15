@@ -196,6 +196,31 @@ export class PlaybackEngine {
     this.switchTracks(tracks, (at, id) => this.session.stop(id, at));
   }
 
+  /** The live loop of the clip the track plays (see live-loop): `length` beats over the block
+   *  holding what plays, or out of it with null (`slip`: back where the clip would be, otherwise on
+   *  from the loop). Only while playing, on a track playing a session clip with no launch queued. */
+  liveLoop(track: TrackId, length: Beats | null, slip = false): void {
+    const valid = length === null || (Number.isFinite(length) && length > 0);
+    if (valid) this.carry(track, clock => this.session.liveLoop(track, clock, length, slip));
+  }
+
+  /** The clip the track plays jumps `by` beats (back if negative) on the next beat, in phase; in a
+   *  live loop the loop moves with it. Nothing before the clip's start. */
+  liveJump(track: TrackId, by: Beats): void {
+    if (Number.isFinite(by) && by !== 0) this.carry(track, clock => this.session.liveJump(track, clock, by));
+  }
+
+  /** A change of the clip a track plays (live loop, jump) from the first moment not yet scheduled:
+   *  what was scheduled after the change is cut there. Only while playing. */
+  private carry(track: TrackId, change: (clock: number) => number | null): void {
+    if (!this.playing) return;
+    this.session.prune(this.clock);
+    const at = change(this.scheduler.scheduledClock);
+    if (at === null) return;
+    this.cutTrack(track, this.scheduler.timeAtClock(at));
+    this.events.emit('session');
+  }
+
   /** Stops all the session's clips (the tracks following the timeline continue); with the
    *  transport stopped, no clip will restart with play. */
   stopAllClips(): void {

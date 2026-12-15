@@ -7,12 +7,11 @@
 import type { ClipId, TrackId } from '../core/id';
 import type { Clip } from '../model/clip';
 import type { Track } from '../model/track';
+import { elapsedAt, enterLoop, exitLoop, jumpBy, type ClipSource, type SourceSwitch } from './live-loop';
 
 /** What a track plays in a stretch of the clock: its timeline, or a session clip
- *  launched at instant `origin`. */
-export type ProgramSource =
-  | { readonly kind: 'arrangement' }
-  | { readonly kind: 'clip'; readonly clip: ClipId; readonly origin: number };
+ *  launched at instant `origin` (see ClipSource). */
+export type ProgramSource = { readonly kind: 'arrangement' } | ClipSource;
 
 /** A stretch of a track's schedule: `source` plays in [from, until). */
 export interface Program {
@@ -26,13 +25,23 @@ const ALWAYS_ARRANGEMENT: readonly Program[] = [{ source: ARRANGEMENT, from: -In
 
 /** A track's state to show in the session. */
 export interface TrackSessionState {
-  /** The playing clip: slot, and for how many beats (since its start). */
-  readonly playing: { readonly slot: number; readonly elapsed: number } | null;
+  /** The playing clip: slot, and for how many beats (since its start; in a live loop, where
+   *  the loop is). `loop`: its live loop, as it will be once the queued change is heard. */
+  readonly playing: { readonly slot: number; readonly elapsed: number; readonly loop?: LiveLoop } | null;
   /** What will happen at the next boundary: another clip, the stop or the return to the arrangement. */
   readonly queued: { readonly slot: number } | 'stop' | 'arrangement' | null;
   /** The track plays its timeline (it wasn't taken by the session). */
   readonly followsArrangement: boolean;
 }
+
+/** A live loop as the interface shows it: beats [start, start + length) since the clip's start. */
+export interface LiveLoop {
+  readonly start: number;
+  readonly length: number;
+}
+
+/** A program that goes on with the clip already playing (a live loop taken or let go). */
+const carried = (p: Program): boolean => p.source.kind === 'clip' && p.source.continued === true;
 
 /** A track's schedule: stretches in order, not overlapping. */
 export class TrackSchedule {
@@ -59,6 +68,25 @@ export class TrackSchedule {
   /** The first stretch starting after `clock` (queued). */
   after(clock: number): Program | undefined {
     return this.list.find(p => p.from > clock);
+  }
+
+  /** The clip playing at `clock` changes as `change` says (a live loop taken, resized, moved or let
+   *  go, a jump), with nothing else queued after it; returns where the change is heard, null if
+   *  nothing changes. `change` gets the clip's source as it will be once the changes already queued
+   *  are heard: each is right from the moment it was asked, so from `clock` too. The switch comes no
+   *  later than a change already queued: that one was already cut there. */
+  carry(clock: number, change: (src: ClipSource) => SourceSwitch | null): number | null {
+    const now = this.at(clock);
+    if (now?.source.kind !== 'clip') return null;
+    const pending = this.list.filter(p => p.from > clock);
+    const last = pending.at(-1) ?? now;
+    if (pending.some(p => !carried(p)) || last.until !== Infinity || last.source.kind !== 'clip') return null;
+    const first = pending[0]?.from ?? Infinity;
+    const sw = change(last.source);
+    if (!sw) return null;
+    const at = Math.min(sw.at, first);
+    this.switchAt(at, sw.source);
+    return at;
   }
 
   /** Forgets the stretches finished before `clock`. */
@@ -116,6 +144,18 @@ export class Session {
     this.schedule(track).switchAt(at, null);
   }
 
+  /** The live loop of the clip the track plays at `clock`: `length` beats (see live-loop), or out of
+   *  it with null (`slip`: back where the clip would be). Returns where it's heard, null if nothing changes. */
+  liveLoop(track: TrackId, clock: number, length: number | null, slip = false): number | null {
+    return this.tracks.get(track)?.carry(clock, src => (length === null ? exitLoop(src, clock, slip) : enterLoop(src, clock, length))) ?? null;
+  }
+
+  /** The clip the track plays at `clock` jumps `by` beats (back if negative) on the next beat, its
+   *  live loop with it; see live-loop. Returns where it's heard, null if nothing changes. */
+  liveJump(track: TrackId, clock: number, by: number): number | null {
+    return this.tracks.get(track)?.carry(clock, src => jumpBy(src, clock, by)) ?? null;
+  }
+
   /** The tracks taken by the session go back to their timeline from `at`; returns which. */
   backToArrangement(at: number): TrackId[] {
     const moved: TrackId[] = [];
@@ -136,12 +176,19 @@ export class Session {
   state(track: Track, clock: number): TrackSessionState {
     const s = this.tracks.get(track.id);
     if (!s) return { playing: null, queued: null, followsArrangement: true };
-    const now = s.at(clock), next = s.after(clock);
+    const now = s.at(clock);
+    // the live loop's changes aren't queued launches: what comes after them is
+    let last = now, next = s.after(clock);
+    while (next && carried(next)) {
+      last = next;
+      next = s.after(next.from);
+    }
     let queued: TrackSessionState['queued'] = null;
     if (next) queued = next.source.kind === 'clip' ? slotOf(track, next.source.clip) : 'arrangement';
-    else if (now && now.until !== Infinity) queued = 'stop';
+    else if (last && last.until !== Infinity) queued = 'stop';
+    const roll = last?.source.kind === 'clip' ? last.source.roll : undefined;
     return {
-      playing: now?.source.kind === 'clip' ? playingClip(track, now.source.clip, clock - now.source.origin) : null,
+      playing: now?.source.kind === 'clip' ? playingClip(track, now.source.clip, elapsedAt(now.source, clock), roll) : null,
       queued,
       followsArrangement: now?.source.kind === 'arrangement',
     };
@@ -250,8 +297,8 @@ function slotOf(track: Track, id: ClipId): { slot: number } | null {
 }
 
 /** A clip without loop ends by itself: after its length it no longer plays. */
-function playingClip(track: Track, id: ClipId, elapsed: number): TrackSessionState['playing'] {
+function playingClip(track: Track, id: ClipId, elapsed: number, roll?: LiveLoop): TrackSessionState['playing'] {
   const slot = track.slots.findIndex(c => c?.id === id);
   if (slot < 0 || elapsed >= track.slots[slot]!.playLength) return null;
-  return { slot, elapsed };
+  return roll ? { slot, elapsed, loop: { start: roll.start, length: roll.length } } : { slot, elapsed };
 }
