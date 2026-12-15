@@ -23,6 +23,7 @@ import { setEffectParam, setInstrumentParam, setTempo } from '../store/edits';
 import type { Edit, ProjectStore } from '../store/project-store';
 import { setMacro } from '../store/rack-edits';
 import type { SlotRef } from '../store/session-edits';
+import type { DeckControls } from '../ui/dj/deck-controls';
 import { isArmed, slotFace } from '../ui/session/slot-face';
 import type { ControlledDevice, SessionRing, UiState } from '../ui/ui-state';
 
@@ -55,8 +56,16 @@ export interface SurfaceRecorder {
 /** What the app's bottom area shows. */
 export type DetailView = 'devices' | 'clip' | null;
 
+/** The DJ view as the controller sees it: whether it's on screen, and its decks' loop controls. */
+export interface SurfaceDj {
+  readonly visible: boolean;
+  readonly controls: DeckControls;
+}
+
 /** The app as the controller sees it. */
 export interface SurfaceHost {
+  /** The DJ view, if the app has one: while it's shown the APC40 plays the two decks. */
+  readonly dj?: SurfaceDj;
   readonly store: ProjectStore;
   readonly ui: UiState;
   readonly engine: SurfaceEngine;
@@ -262,7 +271,11 @@ export abstract class SessionSurface {
    *  slot stops the track); where the session shows ● (an empty slot of an armed MIDI track, the slot
    *  it's recording into) it starts recording, or ends the take. */
   protected launchPad(col: number, row: number): void {
-    const track = this.trackAt(col), scene = this.ring.scene + row;
+    this.launchTrackSlot(this.trackAt(col), this.ring.scene + row);
+  }
+
+  /** A track's slot, as its pad in the box does it (see launchPad). */
+  protected launchTrackSlot(track: Track | undefined, scene: number): void {
     if (!track || scene >= this.project.scenes.length) return;
     if (this.records(track, scene)) this.host.recorder.toggle({ track: track.id, slot: scene });
     else this.host.engine.launchSlot(track.id, scene);

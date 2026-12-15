@@ -3,11 +3,13 @@ import { FIXED } from '../../src/control/palette';
 import { PALETTE } from '../../src/model/colors';
 import { sequentialIds, type TrackId } from '../../src/core/id';
 import { Apc40, INSTRUMENT_KEY, type DetailView, type SurfaceEngine } from '../../src/control/apc40/apc40';
-import type { SurfaceRecorder } from '../../src/control/session-surface';
+import type { SurfaceDj, SurfaceRecorder } from '../../src/control/session-surface';
 import { SessionRecorder } from '../../src/app/session-recorder';
 import {
   CC, COLOR, CROSSFADE_LED, dbToFader, dongleChallenge, faderToDb, IDENTITY_REQUEST, introduction, ON, knobToPan, MODE, NOTE, padAt, padNote, paletteIndex, panToKnob,
 } from '../../src/control/apc40/protocol';
+import { djPad } from '../../src/control/apc40/dj-layout';
+import { DeckControls } from '../../src/ui/dj/deck-controls';
 import { paramFromUnit, paramToUnit } from '../../src/devices/params';
 import { paramsOf, resolveParams } from '../../src/devices/device-type';
 import { effectType, instrumentType } from '../../src/devices/registry';
@@ -15,7 +17,7 @@ import type { TrackSessionState } from '../../src/engine/session';
 import { MidiClip } from '../../src/model/midi-clip';
 import { MASTER, Project, type ChainOwner } from '../../src/model/project';
 import type { MidiTrack, Track } from '../../src/model/track';
-import { addEffect, addTrack, groupTracks, setSlot } from '../../src/store/edits';
+import { addEffect, addTrack, groupTracks, setMixer, setSlot } from '../../src/store/edits';
 import { groupDevices, mapMacro } from '../../src/store/rack-edits';
 import { INSTRUMENT_DEVICE, targetKey, type ModTarget } from '../../src/model/envelope';
 import { ProjectStore } from '../../src/store/project-store';
@@ -36,6 +38,8 @@ class FakeEngine implements SurfaceEngine {
   /** The playing curves: the offset of each target ("owner|key"). */
   readonly curves = new Map<string, number>();
   launchSlot(track: TrackId, slot: number) { this.calls.push(`slot ${track} ${slot}`); }
+  liveLoop(track: TrackId, length: number | null, slip = false) { this.calls.push(`loop ${track} ${length}${slip ? ' slip' : ''}`); }
+  liveJump(track: TrackId, by: number) { this.calls.push(`jump ${track} ${by}`); }
   launchScene(index: number) { this.calls.push(`scene ${index}`); }
   stopTrack(track: TrackId) { this.calls.push(`stop ${track}`); }
   stopAllClips() { this.calls.push('stop all'); }
@@ -48,7 +52,10 @@ class FakeEngine implements SurfaceEngine {
 }
 
 /** `tracks` MIDI tracks and `scenes` scenes; a red clip in each slot (t, s) of `clips`. */
-function rig(opts: { tracks?: number; scenes?: number; clips?: readonly (readonly [number, number])[]; recorder?: (store: ProjectStore) => SurfaceRecorder } = {}) {
+function rig(opts: {
+  tracks?: number; scenes?: number; clips?: readonly (readonly [number, number])[]; recorder?: (store: ProjectStore) => SurfaceRecorder;
+  dj?: (store: ProjectStore, engine: FakeEngine) => SurfaceDj;
+} = {}) {
   const ids = sequentialIds();
   const store = new ProjectStore(Project.empty('t', ids, opts.scenes ?? 8), ids);
   for (let i = 0; i < (opts.tracks ?? 3); i++) store.apply(addTrack('midi'));
@@ -65,6 +72,7 @@ function rig(opts: { tracks?: number; scenes?: number; clips?: readonly (readonl
   const out: number[][] = [];
   const arrangement = { recording: false, toggle() { this.recording = !this.recording; } };
   const host = {
+    dj: opts.dj?.(store, engine),
     store, ui, engine, recorder, arrangementRecorder: arrangement,
     togglePlay: () => { engine.playing = !engine.playing; },
     stopAndRewind: () => { engine.playing = false; engine.position = 0; },
@@ -869,5 +877,104 @@ describe('APC40 mkII: recording into the slots', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+/** The DJ view on screen: track 3 is deck A (clips in slots 0, 2, 6), track 1 deck B (slot 1). */
+function djRig() {
+  let visible = true;
+  const r = rig({
+    tracks: 3, scenes: 8, clips: [[2, 0], [2, 2], [2, 6], [0, 1]],
+    dj: (store, engine) => ({ get visible() { return visible; }, controls: new DeckControls(() => store.project, engine) }),
+  });
+  r.store.apply(setMixer(r.t(2), { crossfade: 'A' }));
+  r.store.apply(setMixer(r.t(0), { crossfade: 'B' }));
+  const colors = (col: number) => [0, 1, 2, 3, 4].map(row => r.pad(padNote(col, row))?.color);
+  const row = (n: number) => [2, 3, 4, 5, 6, 7].map(col => r.pad(padNote(col, n))?.color);
+  return { ...r, a: r.t(2), b: r.t(0), colors, row, show: (v: boolean) => { visible = v; } };
+}
+
+describe('APC40 mkII: the DJ layout', () => {
+  const RED = paletteIndex('#ff0000');
+  const { dim, off, greenHalf, green, white } = COLOR;
+
+  it('the map: columns 1 and 2 the decks\' tracks; on the right deck A\'s controls, below deck B\'s', () => {
+    expect([djPad(0, 3), djPad(1, 0)]).toEqual([{ kind: 'slot', side: 'A' }, { kind: 'slot', side: 'B' }]);
+    expect([djPad(2, 0), djPad(7, 0), djPad(2, 1)]).toEqual([
+      { kind: 'loop', side: 'A', index: 0 }, { kind: 'loop', side: 'A', index: 5 }, { kind: 'loop', side: 'A', index: 6 },
+    ]);
+    expect([djPad(6, 1), djPad(7, 1), djPad(7, 3)]).toEqual([
+      { kind: 'jump', side: 'A', direction: -1 }, { kind: 'jump', side: 'A', direction: 1 }, { kind: 'jump', side: 'B', direction: 1 },
+    ]);
+    expect(djPad(2, 2)).toEqual({ kind: 'loop', side: 'B', index: 0 });
+    expect([djPad(3, 1), djPad(5, 3), djPad(4, 4)]).toEqual([null, null, null]);
+  });
+
+  it('the decks\' slots light as in the session; the loop sizes dim with a phrase outlined, ◀ ▶ dim while stopped', () => {
+    const r = djRig();
+    r.start();
+    expect(r.colors(0)).toEqual([RED, off, RED, off, off]);
+    expect(r.colors(1)).toEqual([off, RED, off, off, off]);
+    // 1 beat, 1/2 bar, 1, 2, 4, 8 (a phrase, chosen) | 16, -, -, -, ◀, ▶
+    expect(r.row(0)).toEqual([dim, dim, dim, dim, dim, greenHalf]);
+    expect(r.row(1)).toEqual([dim, off, off, off, dim, dim]);
+    expect([r.row(2), r.row(3)]).toEqual([r.row(0), r.row(1)]);
+    expect(r.row(4)).toEqual([off, off, off, off, off, off]);
+    expect(r.led(NOTE.sceneLaunch)).toBe(COLOR.white);
+  });
+
+  it('the pads launch the decks\' slots, loop and jump; scenes and the buttons below work as in the session', () => {
+    const r = djRig();
+    r.start();
+    r.press(padNote(0, 2));
+    r.press(padNote(1, 1));
+    r.press(padNote(2, 0)); // 1 beat
+    r.press(padNote(6, 1)); // ◀ by the chosen size
+    r.press(padNote(7, 3)); // deck B ▶ by a phrase
+    r.press(padNote(3, 1)); // free
+    r.press(padNote(4, 4)); // free
+    r.press(NOTE.sceneLaunch);
+    r.press(NOTE.clipStop, 0);
+    expect(r.engine.calls).toEqual([
+      `slot ${r.a} 2`, `slot ${r.b} 1`, `loop ${r.a} 1`, `jump ${r.a} -1`, `jump ${r.b} 32`, 'scene 0', `stop ${r.t(0)}`,
+    ]);
+    expect(r.row(0)[0]).toBe(greenHalf);
+  });
+
+  it('the arrows scroll the decks\' slots, as in the session', () => {
+    const r = djRig();
+    r.start();
+    r.press(NOTE.down);
+    r.press(NOTE.down);
+    expect(r.ui.sessionRing?.scene).toBe(2);
+    expect(r.colors(0)).toEqual([RED, off, off, off, RED]);
+    r.press(padNote(0, 4));
+    expect(r.engine.calls).toEqual([`slot ${r.a} 6`]);
+  });
+
+  it('in a loop its size is bright green, ◀ ▶ white, and the same size lets go', () => {
+    const r = djRig();
+    r.engine.states.set(r.a, { playing: { slot: 2, elapsed: 5, loop: { start: 4, length: 4 } }, queued: null, followsArrangement: false });
+    r.start();
+    expect(r.colors(0)[2]).toBe(green);
+    expect(r.row(0)).toEqual([dim, dim, green, dim, dim, dim]);
+    expect(r.row(1)).toEqual([dim, off, off, off, white, white]);
+    expect(r.row(3)).toEqual([dim, off, off, off, dim, dim]);
+    r.press(padNote(7, 1));
+    r.press(padNote(4, 0));
+    expect(r.engine.calls).toEqual([`jump ${r.a} 4`, `loop ${r.a} null`]);
+  });
+
+  it('Shift still shows the block map; leaving the DJ view the grid is the session again', () => {
+    const r = djRig();
+    r.start();
+    r.press(NOTE.shift);
+    expect(r.pad(padNote(0, 0))?.color).toBe(COLOR.white);
+    r.release(NOTE.shift);
+    r.show(false);
+    expect(r.colors(0)).toEqual([off, RED, off, off, off]);
+    expect(r.colors(2)).toEqual([RED, off, RED, off, off]);
+    r.press(padNote(2, 0));
+    expect(r.engine.calls).toEqual([`slot ${r.a} 0`]);
   });
 });

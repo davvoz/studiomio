@@ -146,6 +146,8 @@ export const COLOR = {
   redHalf: 7,
   amber: 9,
   green: 21,
+  /** Dark green: the loop size ◀ ▶ jump by, in the DJ layout. */
+  greenHalf: 22,
 } as const;
 
 /** How an RGB pad animates, as Live does (pushbase/colors.py): the first colour on channel 0, the

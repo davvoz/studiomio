@@ -4,8 +4,9 @@
  * the middle the crossfader, under it the macros of the master's first rack (the performance
  * effects). Each deck has its live loop: 1 beat to 16 bars over the block being played, let go by
  * pressing its size again (with "slip" the clip goes back where it would have been); ◀ ▶ move the
- * loop by its size, or without a loop jump by the size last chosen (a phrase at first). Everything goes through the store and the engine, as in the session: this file builds
- * the DOM and redraws; the reckoning is in dj-decks, the drawing in deck-wave. */
+ * loop by its size, or without a loop jump by the size last chosen (a phrase at first); what they do is in deck-controls,
+ * shared with the APC40. Everything goes through the store and the engine, as in the session: this
+ * file builds the DOM and redraws; the reckoning is in dj-decks, the drawing in deck-wave. */
 import type { TrackId } from '../../core/id';
 import { dbToGain } from '../../engine/audio-graph';
 import type { PlaybackEngine } from '../../engine/playback-engine';
@@ -22,8 +23,9 @@ import { el } from '../dom';
 import { fit } from '../kit/canvas';
 import { crossfaderSlider, setVolume, volumeSlider } from '../mixer-controls';
 import type { PeakStore } from '../waveform';
+import { DeckControls } from './deck-controls';
 import { paintDeckOverview, paintDeckWave, type DeckPicture } from './deck-wave';
-import { DECK_SIDES, deckStatus, djDecks, loopLabel, loopLengths, loopText, PHRASE_BARS, readDeck } from './dj-decks';
+import { DECK_SIDES, deckClipSlots, deckStatus, djDecks, loopLabel, loopLengths, loopText, readDeck } from './dj-decks';
 import { MacroRow } from './dj-macros';
 
 export interface DjViewDeps {
@@ -74,14 +76,14 @@ export class DjView {
   private crossfader: HTMLInputElement | null = null;
   private machine: MacroRow | null = null;
   private shape = '';
-  /** The decks whose live loop is let go with slip (a way of playing, kept across rebuilds). */
-  private readonly slipping = new Set<TrackId>();
-  /** The loop size last chosen on each deck, in beats: without a loop, ◀ ▶ jump by it. */
-  private readonly chosen = new Map<TrackId, number>();
+  /** Loops, jumps and the per-deck choices (slip, last size), shared with the controllers. */
+  readonly controls: DeckControls;
   /** Something changed while stopped: the waves are redrawn once. */
   private dirty = true;
 
   constructor(private readonly deps: DjViewDeps) {
+    this.controls = new DeckControls(() => deps.store.project, deps.engine);
+    this.controls.onChange(() => { this.dirty = true; });
     deps.store.onChange(() => this.refresh());
     deps.engine.onSessionChange(() => { this.dirty = true; });
     this.refresh();
@@ -149,14 +151,14 @@ export class DjView {
   private deckParts(p: Project, side: CrossfadeSide, track: Track): DeckParts {
     const { store, engine } = this.deps;
     const clips = new Map<number, HTMLButtonElement>();
-    track.slots.forEach((clip, slot) => {
-      if (!clip) return;
+    for (const slot of deckClipSlots(track)) {
+      const clip = track.slots[slot]!;
       const b = el<HTMLButtonElement>('button', { className: 'dj-clip', title: `Launch "${clip.name}" on deck ${side}` },
         el('span', { className: 'dj-clip-name' }, clip.name));
       b.style.setProperty('--clip', clip.color);
       b.onclick = () => engine.launchSlot(track.id, slot);
       clips.set(slot, b);
-    });
+    }
     const rack = p.racksOf(track.id)[0];
     return {
       track,
@@ -181,7 +183,7 @@ export class DjView {
         className: 'dj-loop', textContent: loopLabel(length, beatsPerBar),
         title: `Loop ${loopText(length, beatsPerBar)} on deck ${side} (again to let go)`,
       });
-      b.onclick = () => this.toggleLoop(track, length);
+      b.onclick = () => this.controls.toggleLoop(track, length);
       loops.set(length, b);
     }
     return loops;
@@ -193,7 +195,7 @@ export class DjView {
       className: 'dj-jump', textContent: direction < 0 ? '◀' : '▶',
       title: `Deck ${side}: move the loop ${way} by its size; without a loop, jump ${way} by the outlined size`,
     });
-    b.onclick = () => this.jump(track, direction);
+    b.onclick = () => this.controls.jump(track, direction);
     return b;
   }
 
@@ -202,9 +204,9 @@ export class DjView {
       className: 'dj-slip', textContent: 'Slip',
       title: 'Letting go of the loop, the clip goes back where it would have been without it',
     });
-    const show = () => slip.classList.toggle('on', this.slipping.has(track));
+    const show = () => slip.classList.toggle('on', this.controls.slips(track));
     slip.onclick = () => {
-      if (!this.slipping.delete(track)) this.slipping.add(track);
+      this.controls.toggleSlip(track);
       show();
     };
     show();
@@ -232,28 +234,6 @@ export class DjView {
         el('span', { className: 'dj-label' }, 'Loop'), parts.jumps[0], ...parts.loops.values(), parts.jumps[1], parts.slip),
       el('div', { className: 'dj-fader' }, el('span', { className: 'dj-label' }, 'Volume'), parts.volume),
       parts.macros?.element ?? el('div', { className: 'muted' }, 'Put a rack on this track: its macros appear here.'));
-  }
-
-  /** A loop of `length` beats on the deck, or out of it if that's the loop it has. */
-  private toggleLoop(track: TrackId, length: number): void {
-    const { store, engine } = this.deps, t = store.project.track(track);
-    if (!t) return;
-    const off = engine.sessionState(t).playing?.loop?.length === length;
-    this.chosen.set(track, length);
-    engine.liveLoop(track, off ? null : length, this.slipping.has(track));
-  }
-
-  /** The size ◀ ▶ jump by without a loop: the one last chosen, at first a phrase. */
-  private chosenSize(track: TrackId): number {
-    return this.chosen.get(track) ?? PHRASE_BARS * this.deps.store.project.signature.beatsPerBar;
-  }
-
-  /** In a loop, by the loop's size; otherwise by the chosen one. */
-  private jump(track: TrackId, direction: -1 | 1): void {
-    const { store, engine } = this.deps, t = store.project.track(track);
-    if (!t) return;
-    const size = engine.sessionState(t).playing?.loop?.length ?? this.chosenSize(track);
-    engine.liveJump(track, direction * size);
   }
 
   /** Values that change without changing the shape: faders, crossfader, macros. */
@@ -288,15 +268,16 @@ export class DjView {
 
   private drawDeck(p: Project, track: Track, parts: DeckParts): void {
     const { engine, peaks } = this.deps, beatsPerBar = p.signature.beatsPerBar;
-    const reading = readDeck(track, engine.sessionState(track));
+    const state = engine.sessionState(track);
+    const reading = readDeck(track, state);
     for (const [slot, button] of parts.clips) {
       button.classList.toggle('playing', reading.playing && reading.slot === slot);
       button.classList.toggle('queued', reading.queued === slot);
     }
-    const size = reading.loop ? null : this.chosenSize(track.id);
     for (const [length, button] of parts.loops) {
-      button.classList.toggle('on', reading.loop?.length === length);
-      button.classList.toggle('chosen', size === length);
+      const light = this.controls.loopLight(track.id, state, length);
+      button.classList.toggle('on', light === 'on');
+      button.classList.toggle('chosen', light === 'chosen');
     }
     const clip = reading.clip;
     parts.title.textContent = clip ? clip.name : track.name;

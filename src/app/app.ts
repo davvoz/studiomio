@@ -483,8 +483,9 @@ export class App implements Commands, TimelineActions {
     if (!ungroupSelectedTrack(this.store, this.ui)) this.say('Choose a group (or one of its tracks) to ungroup.');
   }
 
-  /** Shows the timeline, the session or the DJ decks (one in place of the others). */
+  /** Shows the timeline, the session or the DJ decks (one in place of the others). Entering the DJ view closes the bottom area, so the decks get the whole height. */
   showView(view: AppView): void {
+    if (view === 'dj' && this.view !== 'dj') this.bottom.closeAll();
     this.arrangementArea.hidden = view !== 'arrangement';
     this.sessionView.show(view === 'session');
     this.djView.show(view === 'dj');
@@ -713,7 +714,9 @@ export class App implements Commands, TimelineActions {
   /** The MIDI controllers: they connect by themselves if permission is already there; Options › Enable MIDI controllers asks for it. */
   private controlSurfaces(): ControlSurfaces {
     const openDetail = () => this.bottom.open, devices = () => this.device;
+    const djView = this.djView;
     const surfaces = new ControlSurfaces({
+      dj: { get visible() { return djView.isVisible; }, controls: djView.controls },
       store: this.store, ui: this.ui, engine: this.audio.engine, recorder: this.recorder, arrangementRecorder: this.arrangementRecorder,
       togglePlay: () => this.togglePlay(),
       stopAndRewind: () => this.stopAndRewind(),

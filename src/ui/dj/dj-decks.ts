@@ -19,6 +19,11 @@ export function djDecks(p: Project): Record<CrossfadeSide, Track | null> {
   return { A: first('A'), B: first('B') };
 }
 
+/** The slots of a deck that hold a clip, in order: its list of tracks to play. */
+export function deckClipSlots(track: Track): number[] {
+  return track.slots.flatMap((clip, slot) => (clip ? [slot] : []));
+}
+
 /** What a deck is doing now. */
 export interface DeckReading {
   /** The clip shown: the playing one, otherwise the queued one, otherwise none. */
