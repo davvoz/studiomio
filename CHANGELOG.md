@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.86] - 2026-12-15
+
 ### Added
 - The DJ view (◎ DJ, next to Arrangement and Session): the project's session played as two decks, the
   tracks on side A and side B of the crossfader. Each deck has its scrolling wave and the whole clip,
