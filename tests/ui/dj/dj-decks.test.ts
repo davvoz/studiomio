@@ -48,6 +48,21 @@ describe('the DJ decks', () => {
       .toMatchObject({ clip: null, slot: null, queued: null, position: null });
   });
 
+  it('stopped, show the loaded clip where it had got to; a queued clip comes first', () => {
+    const s = setup({ audio: 1, sample: true });
+    const sample = s.store.project.sample(s.sampleId)!;
+    s.store.apply(importSampleToSlot(sample, s.track(0), 0));
+    s.store.apply(importSampleToSlot(sample, s.track(0), 2));
+    const track = s.store.project.track(s.track(0))!;
+    const stopped = { playing: null, queued: null, followsArrangement: false };
+    const loaded = readDeck(track, stopped, { slot: 2, elapsed: 10 });
+    expect(loaded).toMatchObject({ slot: 2, playing: false, queued: null, elapsed: 10, position: 2 });
+    expect(loaded.clip?.id).toBe(track.slots[2]!.id);
+    expect(deckStatus(loaded, 4)).toBe('stopped · bar 1 · 1/8 · 2 bars to the loop');
+    expect(readDeck(track, { ...stopped, queued: { slot: 0 } }, { slot: 2, elapsed: 10 })).toMatchObject({ slot: 0, queued: 0, elapsed: 0 });
+    expect(readDeck(track, stopped, { slot: 1, elapsed: 0 })).toMatchObject({ clip: null, slot: null });
+  });
+
   it('place the deck in bars, 8-bar phrases and bars left to the loop or the end', () => {
     const clip = loopClip().withLoop({ enabled: true, start: 0, end: 256 });
     expect(deckPlace(clip, 147, 4)).toEqual({ bar: 37, phraseBar: 5, barsLeft: 28, until: 'loop' });

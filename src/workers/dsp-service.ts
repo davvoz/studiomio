@@ -45,9 +45,15 @@ export class DspService {
   }
 
   /** `key` identifies who asks for the render (e.g. the clip's id): a new request with the
-   *  same key replaces the old one, which is rejected with SupersededError. */
-  renderWarp(sourceId: string, job: WarpJob, key?: string): Promise<Float32Array[]> {
-    return this.pool.call('renderWarp', { sourceId, job }, { key });
+   *  same key replaces the old one, which is rejected with SupersededError. `background`: a
+   *  render prepared in advance, behind the ones needed now. */
+  renderWarp(sourceId: string, job: WarpJob, key?: string, background = false): Promise<Float32Array[]> {
+    return this.pool.call('renderWarp', { sourceId, job }, { key, background });
+  }
+
+  /** The background render requested with this key is needed now. */
+  hurryWarp(key: string): void {
+    this.pool.hurry(key);
   }
 
   analyze(sourceId: string, sensitivity = 0.5): Promise<AudioAnalysis> {

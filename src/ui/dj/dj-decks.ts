@@ -1,17 +1,28 @@
-/* The DJ view's decks, as plain reckoning: which tracks are the two decks (the first on side A
- * and the first on side B of the crossfader), which clip each one plays or will play, and where it
- * is in it in bars and 8-bar phrases. No DOM: the view and its painters read these. */
+/* The DJ view's decks, as plain reckoning: whether the project is a two-deck one, which tracks are
+ * the two decks (the first on side A and the first on side B of the crossfader), which clip each one plays, will play or has loaded
+ * (stopped), and where it is in it in bars and 8-bar phrases. No DOM: the view and its painters read these. */
 import type { Beats } from '../../core/music-time';
 import type { LiveLoop, TrackSessionState } from '../../engine/session';
 import type { Clip } from '../../model/clip';
 import type { CrossfadeSide } from '../../model/crossfader';
 import type { Project } from '../../model/project';
-import { GroupTrack, type Track } from '../../model/track';
+import { BusTrack, GroupTrack, type Track } from '../../model/track';
 
 /** Techno is mixed by phrases: the grid marks one every 8 bars. */
 export const PHRASE_BARS = 8;
 
 export const DECK_SIDES: readonly CrossfadeSide[] = ['A', 'B'];
+
+/** The decks the DJ view has: a project with more tracks than this is a live set, not a DJ one. */
+export const DECK_COUNT = 2;
+
+/** The tracks that play clips (audio and MIDI): groups play through theirs, buses are effect returns. */
+export function clipTrackCount(p: Project): number {
+  return p.tracks.filter(t => !(t instanceof GroupTrack || t instanceof BusTrack)).length;
+}
+
+/** Whether the project can be played as two decks: no more clip tracks than decks. */
+export const fitsDecks = (p: Project): boolean => clipTrackCount(p) <= DECK_COUNT;
 
 /** The deck of each crossfader side: its first track (groups play through their tracks, so they don't count). */
 export function djDecks(p: Project): Record<CrossfadeSide, Track | null> {
@@ -24,16 +35,22 @@ export function deckClipSlots(track: Track): number[] {
   return track.slots.flatMap((clip, slot) => (clip ? [slot] : []));
 }
 
+/** The clip a stopped deck shows, and how far into it (beats since it started) it had got. */
+export interface LoadedClip {
+  readonly slot: number;
+  readonly elapsed: Beats;
+}
+
 /** What a deck is doing now. */
 export interface DeckReading {
-  /** The clip shown: the playing one, otherwise the queued one, otherwise none. */
+  /** The clip shown: the playing one, otherwise the queued one, otherwise the loaded one, otherwise none. */
   readonly clip: Clip | null;
   /** Its slot, or null without a clip. */
   readonly slot: number | null;
   readonly playing: boolean;
   /** The slot that will start at the next boundary, if any. */
   readonly queued: number | null;
-  /** Beats since the clip started (0 if it isn't playing yet). */
+  /** Beats since the clip started (0 if it isn't playing yet; for a loaded clip, where it stopped). */
   readonly elapsed: Beats;
   /** The clip's beat now (where a queued clip will start); null after the end of a clip that doesn't loop. */
   readonly position: Beats | null;
@@ -41,7 +58,7 @@ export interface DeckReading {
   readonly loop: LiveLoop | null;
 }
 
-export function readDeck(track: Track, state: TrackSessionState): DeckReading {
+export function readDeck(track: Track, state: TrackSessionState, loaded: LoadedClip | null = null): DeckReading {
   const queued = typeof state.queued === 'object' && state.queued ? state.queued.slot : null;
   if (state.playing) {
     const clip = track.slots[state.playing.slot] ?? null;
@@ -49,8 +66,11 @@ export function readDeck(track: Track, state: TrackSessionState): DeckReading {
     const position = clip?.contentBeatAt(elapsed) ?? null;
     return { clip, slot: state.playing.slot, playing: true, queued, elapsed, position, loop: state.playing.loop ?? null };
   }
-  const clip = queued === null ? null : track.slots[queued] ?? null;
-  return { clip, slot: clip ? queued : null, playing: false, queued, elapsed: 0, position: clip?.region.start ?? null, loop: null };
+  const next = queued === null ? null : track.slots[queued] ?? null;
+  if (next) return { clip: next, slot: queued, playing: false, queued, elapsed: 0, position: next.region.start, loop: null };
+  const clip = loaded ? track.slots[loaded.slot] ?? null : null;
+  if (!clip || !loaded) return { clip: null, slot: null, playing: false, queued, elapsed: 0, position: null, loop: null };
+  return { clip, slot: loaded.slot, playing: false, queued, elapsed: loaded.elapsed, position: clip.contentBeatAt(loaded.elapsed), loop: null };
 }
 
 /** The clip's stretch of content as the overview shows it: from the earliest of start and loop to where it wraps or ends. */
@@ -92,11 +112,11 @@ export function placeText(place: DeckPlace): string {
 }
 
 /** The header's line for a deck: where it is (in a live loop, its size instead of the bars left),
- *  "next · …" for a clip waiting to start, or "stopped". */
+ *  "next · …" for a clip waiting to start, "stopped · …" for the loaded one, or "stopped". */
 export function deckStatus(reading: DeckReading, beatsPerBar: Beats): string {
   if (!reading.clip || reading.position === null) return 'stopped';
   const place = deckPlace(reading.clip, reading.position, beatsPerBar);
-  if (!reading.playing) return `next · ${placeText(place)}`;
+  if (!reading.playing) return `${reading.queued === reading.slot ? 'next' : 'stopped'} · ${placeText(place)}`;
   // in a live loop the clip's own end doesn't come: the loop's size stands in its place
   return reading.loop
     ? `bar ${place.bar} · ${place.phraseBar}/${PHRASE_BARS} · loop ${loopText(reading.loop.length, beatsPerBar)}`

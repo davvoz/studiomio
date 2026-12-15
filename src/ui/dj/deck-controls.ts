@@ -1,13 +1,14 @@
 /* What the decks' loop controls do, shared by the DJ view and the controllers: a live loop of a
  * size (again to let go, with slip if the deck has it on), ◀ ▶ that move the loop by its size or
  * jump by the size last chosen, and how each size button lights up. It keeps the per-deck choices
- * (slip, last size) so the screen and the APC40 agree. No DOM. */
+ * (slip, last size) so the screen and the APC40 agree, and the clip each deck has loaded: the last
+ * one heard, where it stopped, or one loaded by hand; a stopped deck shows it. No DOM. */
 import type { TrackId } from '../../core/id';
 import type { Beats } from '../../core/music-time';
 import type { TrackSessionState } from '../../engine/session';
 import type { Project } from '../../model/project';
 import type { Track } from '../../model/track';
-import { PHRASE_BARS } from './dj-decks';
+import { deckClipSlots, PHRASE_BARS, type LoadedClip } from './dj-decks';
 
 /** What the controls use of the engine (PlaybackEngine already is one). */
 export interface DeckEngine {
@@ -24,6 +25,8 @@ export class DeckControls {
   private readonly slipping = new Set<TrackId>();
   /** The loop size last chosen on each deck, in beats. */
   private readonly chosen = new Map<TrackId, Beats>();
+  /** The clip each deck played last (where it was) or had loaded by hand. */
+  private readonly loadedClips = new Map<TrackId, LoadedClip>();
   private readonly listeners: (() => void)[] = [];
 
   constructor(private readonly project: () => Project, private readonly engine: DeckEngine) {}
@@ -70,6 +73,25 @@ export class DeckControls {
     const loop = state.playing?.loop;
     if (loop) return loop.length === length ? 'on' : 'off';
     return this.chosenSize(track) === length ? 'chosen' : 'off';
+  }
+
+  /** While the deck plays, its clip and where it is: what it shows once stopped. */
+  follow(track: TrackId, state: TrackSessionState): void {
+    if (state.playing) this.loadedClips.set(track, { slot: state.playing.slot, elapsed: state.playing.elapsed });
+  }
+
+  /** Puts the clip of `slot` on the deck without playing it, from its start (while the deck plays, the playing clip wins). */
+  load(track: TrackId, slot: number): void {
+    this.loadedClips.set(track, { slot, elapsed: 0 });
+    this.changed();
+  }
+
+  /** The clip the deck shows when stopped: the one last played or loaded, if its slot still has a clip; otherwise its first clip. */
+  loaded(track: Track): LoadedClip | null {
+    const loaded = this.loadedClips.get(track.id);
+    if (loaded && track.slots[loaded.slot]) return loaded;
+    const first = deckClipSlots(track)[0];
+    return first === undefined ? null : { slot: first, elapsed: 0 };
   }
 
   private changed(): void {

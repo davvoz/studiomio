@@ -8,7 +8,7 @@ import { CLIP_TRANSPOSE, steppedValues } from '../model/envelope';
 import type { Project } from '../model/project';
 import type { SampleRef } from '../model/sample';
 import { toAudioBuffer, type AudioBufferLike, type AudioGraph } from './audio-graph';
-import { renderKey, type RenderCache } from './render-cache';
+import { renderKey, type RenderCache, type Urgency } from './render-cache';
 import type { SampleLibrary } from './sample-library';
 import { clipRender, shiftedPitch, type ClipRender } from './warp-job';
 
@@ -32,17 +32,42 @@ export interface PlayableProvider {
 /** The semitone offsets the clip's transpose curve plays, besides 0. */
 const shiftsOf = (clip: AudioClip) => steppedValues(clip.envelope(CLIP_TRANSPOSE)?.points ?? []).filter(s => s !== 0);
 
+const warped = (clip: unknown): clip is AudioClip => clip instanceof AudioClip && clip.warp.enabled;
+
+/** The warped clips on the timeline. */
+const timelineClips = (project: Project): AudioClip[] =>
+  project.tracks.flatMap(t => t.arrangement.map(p => p.clip).filter(warped));
+
+/** The warped clips in the session slots, scene by scene (the first scenes are played first). */
+function slotClips(project: Project): AudioClip[] {
+  const scenes = Math.max(0, ...project.tracks.map(t => t.slots.length));
+  const out: AudioClip[] = [];
+  for (let scene = 0; scene < scenes; scene++) {
+    for (const t of project.tracks) {
+      const clip = t.slots[scene];
+      if (warped(clip)) out.push(clip);
+    }
+  }
+  return out;
+}
+
+type Job = { readonly tempo: TempoMap; readonly sample: SampleRef; readonly render: ClipRender; readonly key: string };
+
+/** Memory a render takes: 32-bit samples, one row per channel. */
+const renderBytes = (j: Job): number => j.render.job.outLength * j.sample.channels * Float32Array.BYTES_PER_ELEMENT;
+
 type ClipAudioEvents = {
   /** A requested render is ready: whoever is playing can reschedule. */
   ready: [];
   error: [clip: AudioClip, error: unknown];
 };
 
-/** From the audio clips to the buffers to play, at the current project's tempo. */
+/** From the audio clips to the buffers to play, at the current project's tempo. The renders
+ *  needed to play come first; those prepared in advance (`prepareAhead`) wait behind them. */
 export class ClipAudio implements PlayableProvider {
   private tempo: TempoMap | null = null;
   private samples = new Map<string, SampleRef>();
-  private readonly jobs = new WeakMap<AudioClip, Map<number, { tempo: TempoMap; sample: SampleRef; render: ClipRender; key: string }>>();
+  private readonly jobs = new WeakMap<AudioClip, Map<number, Job>>();
   private readonly buffers = new WeakMap<readonly Float32Array[], AudioBufferLike>();
   private readonly raw = new Map<string, AudioBufferLike>();
   /** Each clip's last ready render and the tempo it was made at: it plays in place of the
@@ -54,29 +79,59 @@ export class ClipAudio implements PlayableProvider {
   private readonly awaited = new Set<string>();
   private readonly events = new Emitter<ClipAudioEvents>();
 
+  /** `aheadBytes`: how much memory the renders prepared in advance may take (three quarters of
+   *  the cache's budget: the rest stays for what gets launched beyond them). */
   constructor(
     private readonly graph: AudioGraph,
     private readonly library: SampleLibrary,
     private readonly renders: RenderCache,
+    private readonly aheadBytes = renders.budgetBytes * 0.75,
   ) {}
 
   on<K extends keyof ClipAudioEvents>(event: K, fn: (...a: ClipAudioEvents[K]) => void): Unsubscribe {
     return this.events.on(event, fn);
   }
 
-  /** The project's tempo and samples; requests in advance the renders of the clips on the timeline. */
+  /** The project's tempo and samples. */
   setProject(project: Project): void {
     this.tempo = project.tempo;
     this.samples = new Map(project.samples.map(s => [s.id, s]));
     const clips = new Set(project.tracks.flatMap(t => t.clips.map(c => c.id)));
     for (const id of this.last.keys()) if (!clips.has(id)) this.last.delete(id);
-    for (const t of project.tracks) {
-      for (const p of t.arrangement) {
-        if (!(p.clip instanceof AudioClip)) continue;
-        this.playable(p.clip);
-        for (const shift of shiftsOf(p.clip)) this.playable(p.clip, shift);
-      }
+  }
+
+  /** Requests in the background the renders of the clips that may play, so they sound at once
+   *  when launched: all those on the timeline, then the session slots' scene by scene while
+   *  they fit in `aheadBytes` (the others are made when launched). Call it after `setProject`. */
+  prepareAhead(project: Project): void {
+    let room = this.aheadBytes;
+    for (const clip of timelineClips(project)) room -= this.requestAhead(clip, Infinity);
+    for (const clip of slotClips(project)) {
+      const bytes = this.requestAhead(clip, room);
+      if (bytes > room) return;
+      room -= bytes;
     }
+  }
+
+  /** Requests in the background the clip's renders (one per transpose step), if together they
+   *  fit in `room` bytes; returns the bytes they take. */
+  private requestAhead(clip: AudioClip, room: number): number {
+    if (!this.library.has(clip.sample)) return 0;
+    const jobs = [0, ...shiftsOf(clip)].flatMap(shift => {
+      const j = this.job(clip, shift);
+      return j ? [{ shift, j }] : [];
+    });
+    const bytes = jobs.reduce((sum, { j }) => sum + renderBytes(j), 0);
+    if (bytes > room) return bytes;
+    for (const { shift, j } of jobs) if (!this.renders.has(j.key)) this.await(clip, j, shift, 'background');
+    return bytes;
+  }
+
+  /** True while the clip's audio isn't ready to play: its render at this tempo is still on its way. */
+  preparing(clip: AudioClip): boolean {
+    if (!warped(clip) || !this.library.has(clip.sample)) return false;
+    const j = this.job(clip, 0);
+    return j !== null && !this.renders.has(j.key);
   }
 
   /** Waits until all the clips on the timeline have their audio (for the export). */
@@ -135,11 +190,15 @@ export class ClipAudio implements PlayableProvider {
     return playable;
   }
 
-  /** Requests the render and, the first time it's asked for, announces its arrival (or its error). */
-  private await(clip: AudioClip, j: { readonly key: string; readonly sample: SampleRef; readonly render: ClipRender }, shift: number): void {
-    if (this.awaited.has(j.key)) return;
+  /** Requests the render and, the first time it's asked for, announces its arrival (or its error).
+   *  Asked for now while it waits in the background, it moves ahead. */
+  private await(clip: AudioClip, j: Job, shift: number, urgency: Urgency = 'now'): void {
+    if (this.awaited.has(j.key)) {
+      if (urgency === 'now') this.renders.rush(j.key);
+      return;
+    }
     this.awaited.add(j.key);
-    this.renders.ensure(j.key, j.sample.id, j.render.job, shift ? `${clip.id}|${shift}` : clip.id).then(
+    this.renders.ensure(j.key, j.sample.id, j.render.job, shift ? `${clip.id}|${shift}` : clip.id, urgency).then(
       () => {
         this.awaited.delete(j.key);
         this.events.emit('ready');

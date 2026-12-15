@@ -19,7 +19,7 @@ describe('RenderCache', () => {
   });
 
   it('beyond the budget it discards the least recently used renders', async () => {
-    const cache = new RenderCache(async (_s, j) => [new Float32Array(j.outLength)], 1300); // three renders of ~400 bytes fit, not four
+    const cache = new RenderCache(async (_s, j) => [new Float32Array(j.outLength)], { budgetBytes: 1300 }); // three renders of ~400 bytes fit, not four
     const keys = [100, 101, 102].map(n => renderKey(sid, job(n)));
     await oneAtATime([100, 101, 102], async (n, i) => { await cache.ensure(keys[i], sid, job(n)); });
     cache.get(keys[0]); // the first becomes the most recent again
@@ -44,5 +44,22 @@ describe('RenderCache', () => {
   it('the key depends on the whole job', () => {
     expect(renderKey(sid, job(1))).not.toBe(renderKey(sid, { ...job(1), transpose: 1 }));
     expect(renderKey(sid, job(1))).toBe(renderKey(sid, job(1)));
+  });
+
+  it('a background render asked for now moves ahead, once; asked for in the background it stays behind', async () => {
+    const hurry = vi.fn();
+    const render = vi.fn(async (_s, j: WarpJob) => [new Float32Array(j.outLength)]);
+    const cache = new RenderCache(render, { hurry });
+    const k = renderKey(sid, job(10));
+    const first = cache.ensure(k, sid, job(10), 'clip-1', 'background');
+    expect(render).toHaveBeenCalledWith(sid, job(10), 'clip-1', true);
+    void cache.ensure(k, sid, job(10), 'clip-2', 'background');
+    expect(hurry).not.toHaveBeenCalled();
+    void cache.ensure(k, sid, job(10), 'clip-2');
+    cache.rush(k);
+    expect(hurry.mock.calls).toEqual([['clip-1']]);
+    await first;
+    expect(cache.has(k)).toBe(true);
+    expect(render).toHaveBeenCalledTimes(1);
   });
 });

@@ -4,7 +4,7 @@ import type { TrackId } from '../../../src/core/id';
 import type { TrackSessionState } from '../../../src/engine/session';
 import type { PlaybackEngine } from '../../../src/engine/playback-engine';
 import { MASTER } from '../../../src/model/project';
-import { addEffect, setCrossfader, setMixer } from '../../../src/store/edits';
+import { addBus, addEffect, addTrack, setCrossfader, setMixer } from '../../../src/store/edits';
 import { groupDevices, mapMacro, setMacro, setMacroMode } from '../../../src/store/rack-edits';
 import { importSampleToSlot } from '../../../src/store/session-edits';
 import { DjView } from '../../../src/ui/dj/dj-view';
@@ -26,18 +26,33 @@ function rig() {
     launchSlot: vi.fn(), stopTrack: vi.fn(), liveLoop: vi.fn(), liveJump: vi.fn(), onSessionChange: vi.fn(),
     sessionState: (t: { id: TrackId }) => states.get(t.id) ?? { playing: null, queued: null, followsArrangement: true },
   };
-  const view = new DjView({ store: s.store, engine: engine as unknown as PlaybackEngine, peaks: new PeakStore(() => undefined) });
+  /** The clips whose audio is still being prepared. */
+  const preparing = new Set<string>();
+  const clips = { preparing: (clip: { id: string }) => preparing.has(clip.id) };
+  const view = new DjView({ store: s.store, engine: engine as unknown as PlaybackEngine, peaks: new PeakStore(() => undefined), clips });
   const deck = (side: 'a' | 'b') => view.element.querySelector<HTMLElement>(`.dj-console-deck.side-${side}`)!;
-  return { ...s, engine, states, view, deck };
+  return { ...s, engine, states, view, deck, preparing };
 }
 
 describe('the DJ view', () => {
   it('without tracks on the crossfader explains how to make the decks', () => {
     const s = setup({ audio: 1 });
     const engine = { onSessionChange: vi.fn(), sessionState: vi.fn() } as unknown as PlaybackEngine;
-    const view = new DjView({ store: s.store, engine, peaks: new PeakStore(() => undefined) });
+    const view = new DjView({ store: s.store, engine, peaks: new PeakStore(() => undefined), clips: { preparing: () => false } });
     expect(view.element.querySelector('.dj-empty')?.textContent).toContain('side A');
     expect(view.element.querySelector('.dj-deck')).toBeNull();
+  });
+
+  it('in a live set of more than two tracks explains why there are no decks; buses don\'t count', () => {
+    const r = rig();
+    r.view.show(true);
+    r.store.apply(addBus());
+    expect(r.view.element.querySelectorAll('.dj-deck')).toHaveLength(2);
+    expect(r.view.showsDecks).toBe(true);
+    r.store.apply(addTrack('midi'));
+    expect(r.view.element.querySelector('.dj-deck')).toBeNull();
+    expect(r.view.element.querySelector('.dj-empty')?.textContent).toContain('This project has 3 tracks');
+    expect(r.view.showsDecks).toBe(false);
   });
 
   it('shows a deck per side, with its wave, overview and the clips of its slots, which a click launches', () => {
@@ -50,6 +65,17 @@ describe('the DJ view', () => {
     expect(r.engine.launchSlot).toHaveBeenCalledWith(r.track(1), 2);
     r.deck('a').querySelector<HTMLButtonElement>('.dj-stop')!.click();
     expect(r.engine.stopTrack).toHaveBeenCalledWith(r.track(0));
+  });
+
+  it('a clip button pulses while its audio is being prepared, then stops', async () => {
+    const r = rig();
+    r.view.show(true);
+    const second = r.store.project.track(r.track(1))!.slots[2]!;
+    r.preparing.add(second.id);
+    const buttons = () => [...r.deck('b').querySelectorAll<HTMLButtonElement>('.dj-clip')];
+    await vi.waitFor(() => expect(buttons().map(b => b.classList.contains('preparing'))).toEqual([false, true]));
+    r.preparing.delete(second.id);
+    await vi.waitFor(() => expect(buttons()[1].classList.contains('preparing')).toBe(false));
   });
 
   it('a loop size loops the deck, again lets it go; slip goes with the letting go', () => {

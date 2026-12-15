@@ -1,7 +1,19 @@
 import type { SampleId } from '../core/id';
 import type { WarpJob } from '../dsp/stretch/warp-renderer';
 
-export type RenderFn = (sampleId: SampleId, job: WarpJob, supersedeKey?: string) => Promise<Float32Array[]>;
+export type RenderFn = (sampleId: SampleId, job: WarpJob, supersedeKey?: string, background?: boolean) => Promise<Float32Array[]>;
+
+/** A background render requested with this supersede key is needed now. */
+export type HurryFn = (supersedeKey: string) => void;
+
+/** How soon a render is needed: now (a clip about to play) or in the background (prepared in advance). */
+export type Urgency = 'now' | 'background';
+
+interface Pending {
+  readonly promise: Promise<Float32Array[]>;
+  readonly supersedeKey: string | undefined;
+  background: boolean;
+}
 
 /** Key of a render: two clips with the same sample and the same warp share the result. */
 export const renderKey = (sampleId: SampleId, job: WarpJob): string => `${sampleId}|${JSON.stringify(job)}`;
@@ -9,14 +21,23 @@ export const renderKey = (sampleId: SampleId, job: WarpJob): string => `${sample
 const bytesOf = (channels: readonly Float32Array[]) => channels.reduce((s, c) => s + c.byteLength, 0);
 
 /** Warp renders already computed, by job content. Equal requests in progress are
- *  merged; beyond the memory budget the least recently used renders are discarded. */
+ *  merged (a background one asked for now moves ahead); beyond the memory budget the least
+ *  recently used renders are discarded. */
 export class RenderCache {
   /** In order of use: the last is the most recent. */
   private readonly done = new Map<string, Float32Array[]>();
-  private readonly pending = new Map<string, Promise<Float32Array[]>>();
+  private readonly pending = new Map<string, Pending>();
   private bytes = 0;
 
-  constructor(private readonly render: RenderFn, private readonly budgetBytes = 768 * 1024 * 1024) {}
+  /** Memory the renders may take; beyond it the least recently used go. */
+  readonly budgetBytes: number;
+  private readonly hurry: HurryFn;
+
+  constructor(private readonly render: RenderFn, options: { readonly budgetBytes?: number; readonly hurry?: HurryFn } = {}) {
+    // a 2-minute stereo render takes about 40 MB: a DJ set of twenty tracks fits
+    this.budgetBytes = options.budgetBytes ?? 1024 * 1024 * 1024;
+    this.hurry = options.hurry ?? (() => {});
+  }
 
   get size(): number {
     return this.done.size;
@@ -24,6 +45,11 @@ export class RenderCache {
 
   get usedBytes(): number {
     return this.bytes;
+  }
+
+  /** True if the render is ready (without counting it as used). */
+  has(key: string): boolean {
+    return this.done.has(key);
   }
 
   /** The render, if it's ready. */
@@ -37,26 +63,38 @@ export class RenderCache {
   }
 
   /** The render ready or on its way. `supersedeKey` (e.g. the clip's id): a new request
-   *  with the same key makes the old one useless, and it's no longer awaited. */
-  ensure(key: string, sampleId: SampleId, job: WarpJob, supersedeKey?: string): Promise<Float32Array[]> {
+   *  with the same key makes the old one useless, and it's no longer awaited. `urgency`:
+   *  'background' waits behind the renders needed now. */
+  ensure(key: string, sampleId: SampleId, job: WarpJob, supersedeKey?: string, urgency: Urgency = 'now'): Promise<Float32Array[]> {
     const ready = this.get(key);
     if (ready) return Promise.resolve(ready);
-    let p = this.pending.get(key);
-    if (!p) {
-      p = this.render(sampleId, job, supersedeKey).then(
-        channels => {
-          this.pending.delete(key);
-          this.store(key, channels);
-          return channels;
-        },
-        err => {
-          this.pending.delete(key);
-          throw err;
-        },
-      );
-      this.pending.set(key, p);
+    const background = urgency === 'background';
+    const waiting = this.pending.get(key);
+    if (waiting) {
+      if (!background) this.rush(key);
+      return waiting.promise;
     }
-    return p;
+    const promise = this.render(sampleId, job, supersedeKey, background).then(
+      channels => {
+        this.pending.delete(key);
+        this.store(key, channels);
+        return channels;
+      },
+      err => {
+        this.pending.delete(key);
+        throw err;
+      },
+    );
+    this.pending.set(key, { promise, supersedeKey, background });
+    return promise;
+  }
+
+  /** A render on its way in the background is needed now: it moves ahead. */
+  rush(key: string): void {
+    const waiting = this.pending.get(key);
+    if (!waiting?.background) return;
+    waiting.background = false;
+    if (waiting.supersedeKey !== undefined) this.hurry(waiting.supersedeKey);
   }
 
   clear(): void {

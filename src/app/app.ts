@@ -262,7 +262,7 @@ export class App implements Commands, TimelineActions {
       dropItem,
     });
     this.recorder.onTake(e => this.followTake(e));
-    this.djView = new DjView({ store: this.store, engine: this.audio.engine, peaks: this.peaks });
+    this.djView = new DjView({ store: this.store, engine: this.audio.engine, peaks: this.peaks, clips: this.audio.clips });
     const headers = new TrackHeaders(this.store, this.ui, headerActions, meters);
     this.arrangement.bindWheel(headers.element);
     const automation = this.automation = new MasterAutomation(this.store, this.ui, this.audio.engine, this.clipboard, this.drawMode);
@@ -716,7 +716,7 @@ export class App implements Commands, TimelineActions {
     const openDetail = () => this.bottom.open, devices = () => this.device;
     const djView = this.djView;
     const surfaces = new ControlSurfaces({
-      dj: { get visible() { return djView.isVisible; }, controls: djView.controls },
+      dj: { get visible() { return djView.showsDecks; }, controls: djView.controls },
       store: this.store, ui: this.ui, engine: this.audio.engine, recorder: this.recorder, arrangementRecorder: this.arrangementRecorder,
       togglePlay: () => this.togglePlay(),
       stopAndRewind: () => this.stopAndRewind(),

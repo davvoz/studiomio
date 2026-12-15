@@ -5,10 +5,15 @@
  * effects). Each deck has its live loop: 1 beat to 16 bars over the block being played, let go by
  * pressing its size again (with "slip" the clip goes back where it would have been); ◀ ▶ move the
  * loop by its size, or without a loop jump by the size last chosen (a phrase at first); what they do is in deck-controls,
- * shared with the APC40. Everything goes through the store and the engine, as in the session: this
+ * shared with the APC40. A stopped deck shows, dimmed, its loaded clip: the last one played, where it
+ * stopped, or one loaded with a right click on its button. A project with more than two clip tracks
+ * is a live set: the view says so instead of showing decks (and the controllers keep the session).
+ * A clip button pulses while its audio is still being prepared (warped to the tempo): launched then,
+ * it would start late. Everything goes through the store and the engine, as in the session: this
  * file builds the DOM and redraws; the reckoning is in dj-decks, the drawing in deck-wave. */
 import type { TrackId } from '../../core/id';
 import { dbToGain } from '../../engine/audio-graph';
+import type { ClipAudio } from '../../engine/clip-audio';
 import type { PlaybackEngine } from '../../engine/playback-engine';
 import { AudioClip } from '../../model/audio-clip';
 import type { Clip } from '../../model/clip';
@@ -25,13 +30,15 @@ import { crossfaderSlider, setVolume, volumeSlider } from '../mixer-controls';
 import type { PeakStore } from '../waveform';
 import { DeckControls } from './deck-controls';
 import { paintDeckOverview, paintDeckWave, type DeckPicture } from './deck-wave';
-import { DECK_SIDES, deckClipSlots, deckStatus, djDecks, loopLabel, loopLengths, loopText, readDeck } from './dj-decks';
+import { clipTrackCount, DECK_COUNT, DECK_SIDES, deckClipSlots, deckStatus, djDecks, fitsDecks, loopLabel, loopLengths, loopText, readDeck, type DeckReading } from './dj-decks';
 import { MacroRow } from './dj-macros';
 
 export interface DjViewDeps {
   readonly store: ProjectStore;
   readonly engine: PlaybackEngine;
   readonly peaks: PeakStore;
+  /** Whether a clip's audio is still being prepared. */
+  readonly clips: Pick<ClipAudio, 'preparing'>;
 }
 
 /** The parts of a deck that are redrawn or updated in place. */
@@ -67,7 +74,16 @@ const deckShape = (p: Project, t: Track | null): string =>
 /** What the DOM is built from: when it changes the view is rebuilt, otherwise only updated. */
 function shapeOf(p: Project): string {
   const decks = djDecks(p);
-  return [deckShape(p, decks.A), deckShape(p, decks.B), rackShape(p, MASTER), p.signature.beatsPerBar].join('#');
+  return [clipTrackCount(p), deckShape(p, decks.A), deckShape(p, decks.B), rackShape(p, MASTER), p.signature.beatsPerBar].join('#');
+}
+
+/** Why a live set has no decks, and how to make a DJ project. */
+function tooManyTracks(count: number): HTMLElement {
+  const left = count - DECK_COUNT;
+  return el('div', { className: 'dj-empty' },
+    el('strong', {}, 'The DJ view is for two-deck projects.'),
+    el('p', {}, `This project has ${count} tracks: the DJ view plays one track per deck, so here it would leave ${left} of them out. Use the Session to play it.`),
+    el('p', {}, 'For a DJ set, make a project with two tracks (one per deck), put one on side A and one on side B of the crossfader (the A | B buttons in the session\'s mixer), and load each one\'s clips into its slots. Buses don\'t count: keep them for the effects.'));
 }
 
 export class DjView {
@@ -94,6 +110,11 @@ export class DjView {
     return !this.element.hidden;
   }
 
+  /** On screen with its decks (not explaining why there are none for a live set): the controllers play them. */
+  get showsDecks(): boolean {
+    return this.isVisible && fitsDecks(this.deps.store.project);
+  }
+
   show(visible: boolean): void {
     this.element.hidden = !visible;
     if (!visible) return;
@@ -116,6 +137,12 @@ export class DjView {
     const decks = djDecks(p);
     this.decks.clear();
     this.element.replaceChildren();
+    if (!fitsDecks(p)) {
+      this.crossfader = null;
+      this.machine = null;
+      this.element.append(tooManyTracks(clipTrackCount(p)));
+      return;
+    }
     if (!decks.A && !decks.B) {
       this.crossfader = null;
       this.machine = null;
@@ -153,10 +180,15 @@ export class DjView {
     const clips = new Map<number, HTMLButtonElement>();
     for (const slot of deckClipSlots(track)) {
       const clip = track.slots[slot]!;
-      const b = el<HTMLButtonElement>('button', { className: 'dj-clip', title: `Launch "${clip.name}" on deck ${side}` },
-        el('span', { className: 'dj-clip-name' }, clip.name));
+      const b = el<HTMLButtonElement>('button', {
+        className: 'dj-clip', title: `Launch "${clip.name}" on deck ${side} (right click: load it without playing, to look at it)`,
+      }, el('span', { className: 'dj-clip-name' }, clip.name));
       b.style.setProperty('--clip', clip.color);
       b.onclick = () => engine.launchSlot(track.id, slot);
+      b.oncontextmenu = e => {
+        e.preventDefault();
+        this.controls.load(track.id, slot);
+      };
       clips.set(slot, b);
     }
     const rack = p.racksOf(track.id)[0];
@@ -252,10 +284,20 @@ export class DjView {
 
   private readonly frame = (): void => {
     requestAnimationFrame(this.frame);
+    if (this.deps.engine.playing) this.followDecks();
     if (!this.isVisible || (!this.deps.engine.playing && !this.dirty)) return;
     this.dirty = false;
     this.draw();
   };
+
+  /** Where each deck is, also while the view is hidden: a deck that stops keeps showing it. */
+  private followDecks(): void {
+    const p = this.deps.store.project;
+    for (const parts of this.decks.values()) {
+      const track = p.track(parts.track.id);
+      if (track) this.controls.follow(track.id, this.deps.engine.sessionState(track));
+    }
+  }
 
   /** Headers, clip buttons and canvases of both decks, at the engine's current moment. */
   private draw(): void {
@@ -266,14 +308,28 @@ export class DjView {
     }
   }
 
-  private drawDeck(p: Project, track: Track, parts: DeckParts): void {
-    const { engine, peaks } = this.deps, beatsPerBar = p.signature.beatsPerBar;
-    const state = engine.sessionState(track);
-    const reading = readDeck(track, state);
+  /** The clip buttons' lights; while some clip is being prepared it's checked again at the next frame. */
+  private drawClips(track: Track, reading: DeckReading, parts: DeckParts): void {
+    const idle = !reading.playing;
     for (const [slot, button] of parts.clips) {
       button.classList.toggle('playing', reading.playing && reading.slot === slot);
       button.classList.toggle('queued', reading.queued === slot);
+      button.classList.toggle('loaded', idle && reading.queued === null && reading.slot === slot);
+      const clip = track.slots[slot];
+      const preparing = clip instanceof AudioClip && this.deps.clips.preparing(clip);
+      button.classList.toggle('preparing', preparing);
+      if (preparing) this.dirty = true;
     }
+  }
+
+  private drawDeck(p: Project, track: Track, parts: DeckParts): void {
+    const { engine, peaks } = this.deps, beatsPerBar = p.signature.beatsPerBar;
+    const state = engine.sessionState(track);
+    const reading = readDeck(track, state, this.controls.loaded(track));
+    const idle = !reading.playing;
+    this.drawClips(track, reading, parts);
+    parts.wave.classList.toggle('idle', idle);
+    parts.overview.classList.toggle('idle', idle);
     for (const [length, button] of parts.loops) {
       const light = this.controls.loopLight(track.id, state, length);
       button.classList.toggle('on', light === 'on');

@@ -21,6 +21,8 @@ export interface CallOptions {
   readonly key?: string;
   /** Buffers to transfer instead of copy: they become unusable for the caller. */
   readonly transfer?: Transferable[];
+  /** Work done in advance: it waits behind the rest and leaves a worker free for what's needed now. */
+  readonly background?: boolean;
 }
 
 interface Task {
@@ -31,6 +33,7 @@ interface Task {
   readonly resolve: (v: unknown) => void;
   readonly reject: (e: unknown) => void;
   stale: boolean;
+  background: boolean;
 }
 
 interface Slot {
@@ -42,7 +45,9 @@ interface Slot {
 /** A group of workers sharing the tasks of an RPC protocol.
  *  - `call`: a task goes to the first free worker, the others wait in the queue;
  *  - `broadcast`: a message reaches all the workers (e.g. loading a sample). Each
- *    worker processes the messages in order, so the following tasks find it already done. */
+ *    worker processes the messages in order, so the following tasks find it already done.
+ *  Background tasks wait behind the others and never take the last free worker (with more
+ *  than one): a task needed now starts at once even while the pool works ahead. */
 export class WorkerPool<C extends CommandMap> {
   private readonly slots: Slot[];
   private readonly queue: Task[] = [];
@@ -66,8 +71,8 @@ export class WorkerPool<C extends CommandMap> {
     if (this.disposed) return Promise.reject(new Error('WorkerPool closed'));
     return new Promise<ResultOf<C, K>>((resolve, reject) => {
       if (opts.key !== undefined) this.supersede(opts.key);
-      this.queue.push({
-        command, payload, key: opts.key, stale: false,
+      this.enqueue({
+        command, payload, key: opts.key, stale: false, background: opts.background ?? false,
         transfer: opts.transfer ?? [],
         resolve: resolve as (v: unknown) => void, reject,
       });
@@ -83,6 +88,16 @@ export class WorkerPool<C extends CommandMap> {
       // no transfer: the same payload goes to all (with SharedArrayBuffer it's shared, not copied)
       slot.worker.postMessage({ id, command, payload });
     })));
+  }
+
+  /** The background task with this key, if it's still waiting, is needed now: it moves ahead. */
+  hurry(key: string): void {
+    const i = this.queue.findIndex(t => t.key === key && t.background);
+    if (i < 0) return;
+    const [task] = this.queue.splice(i, 1);
+    task.background = false;
+    this.enqueue(task);
+    this.pump();
   }
 
   dispose(): void {
@@ -107,9 +122,20 @@ export class WorkerPool<C extends CommandMap> {
     }
   }
 
+  /** Background tasks at the end, the others before them (each kind in arrival order). */
+  private enqueue(task: Task): void {
+    const firstBackground = task.background ? -1 : this.queue.findIndex(t => t.background);
+    if (firstBackground < 0) this.queue.push(task);
+    else this.queue.splice(firstBackground, 0, task);
+  }
+
   private pump(): void {
+    let free = this.slots.filter(s => !s.task).length;
+    const reserved = this.slots.length > 1 ? 1 : 0;
     for (const slot of this.slots) {
       if (slot.task || this.queue.length === 0) continue;
+      if (this.queue[0].background && free <= reserved) return;
+      free--;
       const task = this.queue.shift()!;
       const id = this.nextId++;
       slot.task = task;

@@ -5,6 +5,7 @@ import { Project } from '../../../src/model/project';
 import type { Track } from '../../../src/model/track';
 import { addTrack } from '../../../src/store/edits';
 import { ProjectStore } from '../../../src/store/project-store';
+import { clearSlots, newSlotMidiClip } from '../../../src/store/session-edits';
 import { DeckControls } from '../../../src/ui/dj/deck-controls';
 
 function rig() {
@@ -20,7 +21,7 @@ function rig() {
     liveJump: (t: TrackId, by: number) => { calls.push(`jump ${t === track} ${by}`); },
   };
   const controls = new DeckControls(() => store.project, engine);
-  return { controls, track, calls, setState: (s: TrackSessionState) => { state = s; } };
+  return { controls, store, track, calls, setState: (s: TrackSessionState) => { state = s; } };
 }
 
 describe('DeckControls', () => {
@@ -47,5 +48,25 @@ describe('DeckControls', () => {
     expect(r.calls).toEqual(['loop true 8 true', 'jump true -8', 'jump true 8', 'loop true null true']);
     expect(r.controls.slips(r.track)).toBe(true);
     expect(changes).toBe(3);
+  });
+
+  it('a stopped deck has loaded its first clip, then the one last heard (where it was), or one loaded by hand', () => {
+    const r = rig();
+    const deck = () => r.store.project.track(r.track)!;
+    expect(r.controls.loaded(deck())).toBeNull();
+    r.store.apply(newSlotMidiClip({ track: r.track, slot: 1 }));
+    r.store.apply(newSlotMidiClip({ track: r.track, slot: 3 }));
+    expect(r.controls.loaded(deck())).toEqual({ slot: 1, elapsed: 0 });
+    r.controls.follow(r.track, { playing: { slot: 3, elapsed: 13 }, queued: null, followsArrangement: false });
+    r.controls.follow(r.track, { playing: null, queued: null, followsArrangement: false });
+    expect(r.controls.loaded(deck())).toEqual({ slot: 3, elapsed: 13 });
+    let changes = 0;
+    r.controls.onChange(() => { changes++; });
+    r.controls.load(r.track, 1);
+    expect(r.controls.loaded(deck())).toEqual({ slot: 1, elapsed: 0 });
+    expect(changes).toBe(1);
+    // its slot emptied: back to the first clip there is
+    r.store.apply(clearSlots([{ track: r.track, slot: 1 }]));
+    expect(r.controls.loaded(deck())).toEqual({ slot: 3, elapsed: 0 });
   });
 });

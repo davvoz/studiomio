@@ -20,7 +20,10 @@ import { DspService } from '../workers/dsp-service';
 export class AudioSystem {
   readonly dsp = new DspService();
   readonly library = new SampleLibrary(this.dsp);
-  readonly renders = new RenderCache((id, job, key) => this.library.render(id, job, key));
+  readonly renders = new RenderCache(
+    (id, job, key, background) => this.library.render(id, job, key, background),
+    { hurry: key => this.library.hurry(key) },
+  );
   readonly context = new AudioContext({ latencyHint: 'interactive' });
   readonly clips: ClipAudio;
   readonly engine: PlaybackEngine;
@@ -41,6 +44,7 @@ export class AudioSystem {
     const sync = (p: Project) => {
       this.clips.setProject(p);
       this.engine.setProject(p);
+      this.clips.prepareAhead(p);
     };
     this.unsubscribe = store.onChange(sync);
     sync(store.project);

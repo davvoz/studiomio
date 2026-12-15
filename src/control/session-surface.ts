@@ -56,7 +56,7 @@ export interface SurfaceRecorder {
 /** What the app's bottom area shows. */
 export type DetailView = 'devices' | 'clip' | null;
 
-/** The DJ view as the controller sees it: whether it's on screen, and its decks' loop controls. */
+/** The DJ view as the controller sees it: whether it's on screen with its decks (not for a live set of more tracks), and their loop controls. */
 export interface SurfaceDj {
   readonly visible: boolean;
   readonly controls: DeckControls;

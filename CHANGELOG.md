@@ -6,6 +6,27 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Added
+- The DJ view (◎ DJ, next to Arrangement and Session): the project's session played as two decks, the
+  tracks on side A and side B of the crossfader. Each deck has its scrolling wave and the whole clip,
+  where it is in bars and phrases, its clips to launch, volume and the macros of its first rack; in the
+  middle the crossfader and the master rack's macros. Each deck loops 1/4 to 16 bars live (with Slip,
+  the clip goes back where it would have been) and ◀ ▶ move the loop, or jump without a loop.
+- A stopped deck shows its loaded clip, dimmed: the last one played, where it stopped, or one loaded
+  with a right click on its button without playing it.
+- On the APC40 mkII, while the DJ view is on screen, the grid becomes a DJ layout: columns 1-2 are the
+  two decks' clips (scrolled by the arrows), and the right side holds each deck's loop sizes and jumps.
+
+### Changed
+- Audio clips in the session slots are prepared in the background as soon as the project opens (and
+  after a tempo change), so they play at the first launch instead of starting a few seconds late. A
+  clip launched while the others are still being prepared goes first. The memory for prepared audio
+  went from 768 MB to 1 GB; in very big projects the clips beyond it are still prepared when launched.
+  In the DJ view a clip's button pulses while it's being prepared.
+- Entering the DJ view closes the bottom area; opened there, the waves shrink to make room.
+- A project with more than two clip tracks (a live set) shows a message in the DJ view instead of the
+  decks, and the controllers keep the session. Buses and groups don't count.
+
 ## [0.3.85] - 2026-12-14
 
 ### Added
