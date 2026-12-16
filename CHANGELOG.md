@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.90] - 2026-12-16
+
 ### Added
 - A meter in the status bar: the PC's free memory, the app's, the renders at work, the clips still
   being prepared and the longest pause of the last second. When the app stands still it says so
