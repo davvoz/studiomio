@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.88] - 2026-12-16
+
 ### Added
 - On the APC40 mkII in the DJ view, each deck has its own effects: in each half's columns 2-4 the
   Clip Stop and Select buttons play macros 1-6 of the deck's second rack, like the master's effects
