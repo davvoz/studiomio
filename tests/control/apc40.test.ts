@@ -6,9 +6,10 @@ import { Apc40, INSTRUMENT_KEY, type DetailView, type SurfaceEngine } from '../.
 import type { SurfaceDj, SurfaceRecorder } from '../../src/control/session-surface';
 import { SessionRecorder } from '../../src/app/session-recorder';
 import {
-  CC, COLOR, CROSSFADE_LED, dbToFader, dongleChallenge, faderToDb, IDENTITY_REQUEST, introduction, ON, knobToPan, MODE, NOTE, padAt, padNote, paletteIndex, panToKnob,
+  ANIMATION, CC, COLOR, CROSSFADE_LED, dbToFader, RING, dongleChallenge, faderToDb, IDENTITY_REQUEST, introduction, ON, knobToPan, MODE, NOTE, padAt, padNote, paletteIndex, panToKnob,
 } from '../../src/control/apc40/protocol';
 import { djPad } from '../../src/control/apc40/dj-layout';
+import type { SpringHolder } from '../../src/control/macro-pads';
 import { DeckControls } from '../../src/ui/dj/deck-controls';
 import { paramFromUnit, paramToUnit } from '../../src/devices/params';
 import { paramsOf, resolveParams } from '../../src/devices/device-type';
@@ -18,7 +19,7 @@ import { MidiClip } from '../../src/model/midi-clip';
 import { MASTER, Project, type ChainOwner } from '../../src/model/project';
 import type { MidiTrack, Track } from '../../src/model/track';
 import { addEffect, addTrack, groupTracks, setMixer, setSlot } from '../../src/store/edits';
-import { groupDevices, mapMacro } from '../../src/store/rack-edits';
+import { groupDevices, mapMacro, setMacro, setMacroMode } from '../../src/store/rack-edits';
 import { INSTRUMENT_DEVICE, targetKey, type ModTarget } from '../../src/model/envelope';
 import { ProjectStore } from '../../src/store/project-store';
 import { setSceneColor } from '../../src/store/session-edits';
@@ -55,6 +56,7 @@ class FakeEngine implements SurfaceEngine {
 function rig(opts: {
   tracks?: number; scenes?: number; clips?: readonly (readonly [number, number])[]; recorder?: (store: ProjectStore) => SurfaceRecorder;
   dj?: (store: ProjectStore, engine: FakeEngine) => SurfaceDj;
+  springs?: SpringHolder;
 } = {}) {
   const ids = sequentialIds();
   const store = new ProjectStore(Project.empty('t', ids, opts.scenes ?? 8), ids);
@@ -73,6 +75,7 @@ function rig(opts: {
   const arrangement = { recording: false, toggle() { this.recording = !this.recording; } };
   const host = {
     dj: opts.dj?.(store, engine),
+    springs: opts.springs,
     store, ui, engine, recorder, arrangementRecorder: arrangement,
     togglePlay: () => { engine.playing = !engine.playing; },
     stopAndRewind: () => { engine.playing = false; engine.position = 0; },
@@ -880,100 +883,215 @@ describe('APC40 mkII: recording into the slots', () => {
   });
 });
 
-/** The DJ view on screen: track 3 is deck A (clips in slots 0, 2, 6), track 1 deck B (slot 1). */
+/** The DJ view on screen: track 3 is deck A (clips in slots 0, 2, 6), track 1 deck B (slot 1). Deck A
+ *  has a rack (macro 1 on the delay's mix, macro 5 on its feedback); the master's rack has macro 1 as a
+ *  button, 2 a toggle, 3 a knob and 4 a spring, the others move nothing. */
 function djRig() {
   let visible = true;
+  let controls: DeckControls | undefined;
+  const holds: string[] = [];
   const r = rig({
     tracks: 3, scenes: 8, clips: [[2, 0], [2, 2], [2, 6], [0, 1]],
-    dj: (store, engine) => ({ get visible() { return visible; }, controls: new DeckControls(() => store.project, engine) }),
+    dj: (store, engine) => {
+      controls = new DeckControls(() => store.project, engine);
+      return { get visible() { return visible; }, controls };
+    },
+    springs: { hold: (owner, rack, index, down) => { holds.push(`${owner} ${rack} ${index} ${down ? 'down' : 'up'}`); } },
   });
   r.store.apply(setMixer(r.t(2), { crossfade: 'A' }));
   r.store.apply(setMixer(r.t(0), { crossfade: 'B' }));
-  const colors = (col: number) => [0, 1, 2, 3, 4].map(row => r.pad(padNote(col, row))?.color);
-  const row = (n: number) => [2, 3, 4, 5, 6, 7].map(col => r.pad(padNote(col, n))?.color);
-  return { ...r, a: r.t(2), b: r.t(0), colors, row, show: (v: boolean) => { visible = v; } };
+  const rackOn = (owner: ChainOwner, params: readonly string[]) => {
+    r.store.apply(addEffect(owner, 'delay', 'Delay'));
+    const delay = r.store.project.effectsOf(owner)[0].id;
+    r.store.apply(groupDevices(owner, [delay]));
+    const rack = r.store.project.racksOf(owner)[0];
+    params.forEach((param, i) => { if (param) r.store.apply(mapMacro(owner, rack.id, i, delay, param)); });
+    return rack.id;
+  };
+  const deckRack = rackOn(r.t(2), ['mix', '', '', '', 'feedback']);
+  const masterRack = rackOn(MASTER, ['mix', 'feedback', 'lowCut', 'highCut']);
+  (['button', 'toggle', 'knob', 'spring'] as const).forEach((mode, i) => r.store.apply(setMacroMode(MASTER, masterRack, i, mode)));
+  r.store.apply(setMacro(MASTER, masterRack, 2, 40));
+  r.store.apply(setMacro(MASTER, masterRack, 1, 0));
+  const colors = (col: number) => [0, 1, 2, 3].map(row => r.pad(padNote(col, row))?.color);
+  /** A half's controls in row `n` (columns 2-4 of deck A, 6-8 of deck B). */
+  const row = (n: number, side: 'A' | 'B' = 'A') => [1, 2, 3].map(c => r.pad(padNote(c + (side === 'A' ? 0 : 4), n))?.color);
+  const effects = () => [0, 1, 2, 3, 4, 5, 6, 7].map(col => r.pad(padNote(col, 4))?.color);
+  const master = (i: number) => r.store.project.racksOf(MASTER)[0].macros[i].value;
+  const deckMacro = (i: number) => r.store.project.racksOf(r.t(2))[0].macros[i].value;
+  return {
+    ...r, a: r.t(2), b: r.t(0), colors, row, effects, master, deckMacro, holds, masterRack, deckRack,
+    controls: () => {
+      if (!controls) throw new Error('no DJ view');
+      return controls;
+    },
+    show: (v: boolean) => { visible = v; },
+  };
 }
 
 describe('APC40 mkII: the DJ layout', () => {
   const RED = paletteIndex('#ff0000');
-  const { dim, off, greenHalf, green, white } = COLOR;
+  const { off, white, yellow, yellowDark, sky, skyDark, amberDark, red, redDark, magenta, magentaDark } = COLOR;
 
-  it('the map: columns 1 and 2 the decks\' tracks; on the right deck A\'s controls, below deck B\'s', () => {
-    expect([djPad(0, 3), djPad(1, 0)]).toEqual([{ kind: 'slot', side: 'A' }, { kind: 'slot', side: 'B' }]);
-    expect([djPad(2, 0), djPad(7, 0), djPad(2, 1)]).toEqual([
-      { kind: 'loop', side: 'A', index: 0 }, { kind: 'loop', side: 'A', index: 5 }, { kind: 'loop', side: 'A', index: 6 },
+  it('the map: deck A on the left half, deck B on the right one, the master\'s effects along the bottom row', () => {
+    expect([djPad(0, 0), djPad(0, 3), djPad(4, 2)]).toEqual([{ kind: 'slot', side: 'A' }, { kind: 'slot', side: 'A' }, { kind: 'slot', side: 'B' }]);
+    expect([djPad(1, 0), djPad(3, 1), djPad(1, 2), djPad(5, 0)]).toEqual([
+      { kind: 'loop', side: 'A', index: 0 }, { kind: 'loop', side: 'A', index: 5 }, { kind: 'loop', side: 'A', index: 6 }, { kind: 'loop', side: 'B', index: 0 },
     ]);
-    expect([djPad(6, 1), djPad(7, 1), djPad(7, 3)]).toEqual([
-      { kind: 'jump', side: 'A', direction: -1 }, { kind: 'jump', side: 'A', direction: 1 }, { kind: 'jump', side: 'B', direction: 1 },
-    ]);
-    expect(djPad(2, 2)).toEqual({ kind: 'loop', side: 'B', index: 0 });
-    expect([djPad(3, 1), djPad(5, 3), djPad(4, 4)]).toEqual([null, null, null]);
+    expect([djPad(2, 2), djPad(7, 2)]).toEqual([{ kind: 'jump', side: 'A', direction: -1 }, { kind: 'jump', side: 'B', direction: 1 }]);
+    expect([djPad(1, 3), djPad(6, 3), djPad(3, 3), djPad(7, 3)]).toEqual([{ kind: 'slip', side: 'A' }, { kind: 'stop', side: 'B' }, null, null]);
+    expect([djPad(0, 4), djPad(7, 4)]).toEqual([{ kind: 'fx', index: 0 }, { kind: 'fx', index: 7 }]);
   });
 
-  it('the decks\' slots light as in the session; the loop sizes dim with a phrase outlined, ◀ ▶ dim while stopped', () => {
+  it('the decks\' slots light as in the session, four at a time; each kind of control has its own dark hue, a phrase outlined in white; the effects magenta', () => {
     const r = djRig();
     r.start();
-    expect(r.colors(0)).toEqual([RED, off, RED, off, off]);
-    expect(r.colors(1)).toEqual([off, RED, off, off, off]);
-    // 1 beat, 1/2 bar, 1, 2, 4, 8 (a phrase, chosen) | 16, -, -, -, ◀, ▶
-    expect(r.row(0)).toEqual([dim, dim, dim, dim, dim, greenHalf]);
-    expect(r.row(1)).toEqual([dim, off, off, off, dim, dim]);
-    expect([r.row(2), r.row(3)]).toEqual([r.row(0), r.row(1)]);
-    expect(r.row(4)).toEqual([off, off, off, off, off, off]);
+    expect(r.ui.sessionRing?.height).toBe(4);
+    expect(r.colors(0)).toEqual([RED, off, RED, off]);
+    expect(r.colors(4)).toEqual([off, RED, off, off]);
+    // 1 beat, 1/2 bar, 1 | 2, 4, 8 (a phrase, chosen) | 16, ◀, ▶ | Slip, ■, -
+    expect([r.row(0), r.row(1), r.row(2), r.row(3)]).toEqual([[yellowDark, yellowDark, yellowDark], [yellowDark, yellowDark, white], [yellowDark, skyDark, skyDark], [amberDark, redDark, off]]);
+    expect([0, 1, 2, 3].map(n => r.row(n, 'B'))).toEqual([0, 1, 2, 3].map(n => r.row(n)));
+    // macros 1-4 move something, 5-8 nothing
+    expect(r.effects()).toEqual([magentaDark, magentaDark, magentaDark, magentaDark, off, off, off, off]);
     expect(r.led(NOTE.sceneLaunch)).toBe(COLOR.white);
   });
 
-  it('the pads launch the decks\' slots, loop and jump; scenes and the buttons below work as in the session', () => {
+  it('the pads launch the decks\' slots, loop, jump, slip and stop; the scenes work as in the session', () => {
     const r = djRig();
     r.start();
     r.press(padNote(0, 2));
-    r.press(padNote(1, 1));
-    r.press(padNote(2, 0)); // 1 beat
-    r.press(padNote(6, 1)); // ◀ by the chosen size
-    r.press(padNote(7, 3)); // deck B ▶ by a phrase
-    r.press(padNote(3, 1)); // free
-    r.press(padNote(4, 4)); // free
+    r.press(padNote(4, 1));
+    r.press(padNote(1, 0)); // 1 beat
+    r.press(padNote(2, 2)); // ◀ by the chosen size
+    r.press(padNote(7, 2)); // deck B ▶ by a phrase
+    r.press(padNote(6, 3)); // deck B ■
+    r.press(padNote(5, 3)); // deck B Slip
+    r.press(padNote(3, 3)); // free
     r.press(NOTE.sceneLaunch);
-    r.press(NOTE.clipStop, 0);
     expect(r.engine.calls).toEqual([
-      `slot ${r.a} 2`, `slot ${r.b} 1`, `loop ${r.a} 1`, `jump ${r.a} -1`, `jump ${r.b} 32`, 'scene 0', `stop ${r.t(0)}`,
+      `slot ${r.a} 2`, `slot ${r.b} 1`, `loop ${r.a} 1`, `jump ${r.a} -1`, `jump ${r.b} 32`, `stop ${r.b}`, 'scene 0',
     ]);
-    expect(r.row(0)[0]).toBe(greenHalf);
+    expect(r.controls().slips(r.b)).toBe(true);
+    expect(r.row(3, 'B')[0]).toBe(COLOR.amber);
+    expect(r.row(0)[0]).toBe(white); // the size chosen
   });
 
-  it('the arrows scroll the decks\' slots, as in the session', () => {
+  it('the buttons below the first column of each half are its deck\'s; the others do nothing', () => {
+    const r = djRig();
+    r.start();
+    r.press(NOTE.clipStop, 0);
+    r.press(NOTE.clipStop, 4);
+    r.press(NOTE.clipStop, 1);
+    r.press(NOTE.solo, 4);
+    r.press(NOTE.activator, 2);
+    expect(r.engine.calls).toEqual([`stop ${r.a}`, `stop ${r.b}`]);
+    expect(r.store.project.track(r.b)?.mixer.solo).toBe(true);
+    expect(r.store.project.tracks.map(t => t.mixer.mute)).toEqual([false, false, false]);
+    expect([r.led(NOTE.solo, 4), r.led(NOTE.activator, 0), r.led(NOTE.activator, 1)]).toEqual([ON, ON, 0]);
+    expect([r.led(NOTE.crossfadeAssign, 0), r.led(NOTE.crossfadeAssign, 4)]).toEqual([CROSSFADE_LED.A, CROSSFADE_LED.B]);
+  });
+
+  it('the knobs above are the decks\' macros 1-4, the faders the volume and macros 5-7; with Shift they\'re the session\'s', () => {
+    const r = djRig();
+    r.start();
+    expect([r.ring(CC.trackRing), r.ring(CC.trackRing + 3), r.ring(CC.trackRing + 4)]).toEqual([RING.volume, RING.volume, RING.off]);
+    r.advance(1000);
+    r.cc(CC.trackKnob, 100);
+    r.cc(CC.trackFader, dbToFader(-6), 0);
+    r.cc(CC.trackFader, 127, 1); // macro 5
+    r.cc(CC.trackFader, dbToFader(-12), 4);
+    r.cc(CC.trackKnob + 5, 20); // deck B has no rack
+    r.apc.tick();
+    expect([r.deckMacro(0), r.deckMacro(4)]).toEqual([100, 127]);
+    expect(r.store.project.track(r.a)?.mixer.volumeDb).toBeCloseTo(-6, 0);
+    expect(r.store.project.track(r.b)?.mixer.volumeDb).toBeCloseTo(-12, 0);
+    expect(r.store.project.tracks.map(t => t.mixer.pan)).toEqual([0, 0, 0]);
+    r.press(NOTE.shift);
+    r.cc(CC.trackKnob + 1, 0);
+    r.apc.tick();
+    r.release(NOTE.shift);
+    expect(r.store.project.tracks[1].mixer.pan).toBe(knobToPan(0));
+  });
+
+  it('a Button effect is on while its pad is held; with Shift it latches until pressed again; holding isn\'t an undo step', () => {
+    const r = djRig();
+    r.start();
+    const steps = r.store.undoLabel;
+    r.press(padNote(0, 4));
+    expect([r.master(0), r.effects()[0]]).toEqual([127, magenta]);
+    r.release(padNote(0, 4));
+    expect([r.master(0), r.effects()[0]]).toEqual([0, magentaDark]);
+    r.press(NOTE.shift);
+    r.press(padNote(0, 4));
+    r.release(padNote(0, 4));
+    r.release(NOTE.shift);
+    // latched it pulses between bright and dark magenta
+    expect(r.master(0)).toBe(127);
+    expect(r.out.filter(m => m[1] === padNote(0, 4)).slice(-2)).toEqual([[0x90, padNote(0, 4), magenta], [0x90 | (ANIMATION.pulse + 2), padNote(0, 4), magentaDark]]);
+    r.press(padNote(0, 4));
+    r.release(padNote(0, 4));
+    expect(r.master(0)).toBe(0);
+    expect(r.store.undoLabel).toBe(steps);
+  });
+
+  it('a Toggle effect turns on and off at each press, a Knob one goes to the top and back, a Spring one is held for its return', () => {
+    const r = djRig();
+    r.start();
+    r.press(padNote(1, 4));
+    r.release(padNote(1, 4));
+    expect([r.master(1), r.effects()[1]]).toEqual([127, magenta]);
+    r.press(padNote(1, 4));
+    expect(r.master(1)).toBe(0);
+    r.press(padNote(2, 4));
+    expect(r.master(2)).toBe(127);
+    r.release(padNote(2, 4));
+    expect(r.master(2)).toBe(40);
+    r.press(padNote(3, 4));
+    expect(r.master(3)).toBe(127);
+    r.release(padNote(3, 4));
+    expect(r.holds).toEqual([`${MASTER} ${r.masterRack} 3 down`, `${MASTER} ${r.masterRack} 3 up`]);
+  });
+
+  it('the arrows scroll the decks\' slots four at a time with Shift; Shift shows the block map but for the effects', () => {
     const r = djRig();
     r.start();
     r.press(NOTE.down);
     r.press(NOTE.down);
-    expect(r.ui.sessionRing?.scene).toBe(2);
-    expect(r.colors(0)).toEqual([RED, off, off, off, RED]);
-    r.press(padNote(0, 4));
+    r.press(NOTE.down);
+    expect(r.ui.sessionRing?.scene).toBe(3);
+    expect(r.colors(0)).toEqual([off, off, off, RED]);
+    r.press(padNote(0, 3));
     expect(r.engine.calls).toEqual([`slot ${r.a} 6`]);
+    r.press(NOTE.shift);
+    expect(r.pad(padNote(0, 0))?.color).toBe(COLOR.white);
+    expect(r.effects()[0]).toBe(magentaDark);
+    r.press(NOTE.up);
+    r.release(NOTE.shift);
+    expect(r.ui.sessionRing?.scene).toBe(0);
   });
 
-  it('in a loop its size is bright green, ◀ ▶ white, and the same size lets go', () => {
+  it('in a loop its size is bright yellow, ◀ ▶ sky blue, ■ red, and the same size lets go', () => {
     const r = djRig();
     r.engine.states.set(r.a, { playing: { slot: 2, elapsed: 5, loop: { start: 4, length: 4 } }, queued: null, followsArrangement: false });
     r.start();
-    expect(r.colors(0)[2]).toBe(green);
-    expect(r.row(0)).toEqual([dim, dim, green, dim, dim, dim]);
-    expect(r.row(1)).toEqual([dim, off, off, off, white, white]);
-    expect(r.row(3)).toEqual([dim, off, off, off, dim, dim]);
-    r.press(padNote(7, 1));
-    r.press(padNote(4, 0));
+    expect(r.colors(0)[2]).toBe(COLOR.green);
+    expect([r.row(0), r.row(1), r.row(2), r.row(3)]).toEqual([[yellowDark, yellowDark, yellow], [yellowDark, yellowDark, yellowDark], [yellowDark, sky, sky], [amberDark, red, off]]);
+    expect(r.row(2, 'B')).toEqual([yellowDark, skyDark, skyDark]);
+    r.press(padNote(3, 2));
+    r.press(padNote(3, 0));
     expect(r.engine.calls).toEqual([`jump ${r.a} 4`, `loop ${r.a} null`]);
   });
 
-  it('Shift still shows the block map; leaving the DJ view the grid is the session again', () => {
+  it('leaving the DJ view the controller is the session again; a held effect still lets go', () => {
     const r = djRig();
     r.start();
-    r.press(NOTE.shift);
-    expect(r.pad(padNote(0, 0))?.color).toBe(COLOR.white);
-    r.release(NOTE.shift);
+    r.press(padNote(0, 4));
     r.show(false);
-    expect(r.colors(0)).toEqual([off, RED, off, off, off]);
-    expect(r.colors(2)).toEqual([RED, off, RED, off, off]);
+    r.release(padNote(0, 4));
+    expect(r.master(0)).toBe(0);
+    expect(r.ui.sessionRing?.height).toBe(5);
+    expect([0, 1, 2, 3, 4].map(row => r.pad(padNote(2, row))?.color)).toEqual([RED, off, RED, off, off]);
     r.press(padNote(2, 0));
     expect(r.engine.calls).toEqual([`slot ${r.a} 0`]);
   });

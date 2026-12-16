@@ -6,6 +6,21 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Changed
+- The APC40 mkII in the DJ view is split in two equal halves, deck A on the left and deck B on the
+  right, with no need to select a track. Each half has its deck's clips, loop sizes 1/4 to 16 bars,
+  ◀ ▶, Slip and ■ on the grid; its four knobs are macros 1-4 of the deck's first rack, its first
+  fader the deck's volume and the other three macros 5-7; its first column of buttons is the deck's
+  (stop, select, mute, solo, arm, A|B). Holding Shift gives back the session's knobs, faders and grid.
+- Each kind of pad of the DJ layout has its own colour, dark when off and full when on: loops yellow
+  (white the size ◀ ▶ jump by), ◀ ▶ sky blue, Slip orange, ■ red, the master's effects magenta.
+
+### Added
+- The bottom row of the APC40 mkII in the DJ view plays the master rack's macros 1-8: a Button macro
+  is on while its pad is held (a beat repeat), a Toggle one switches, a Knob one goes to the top and
+  back, a Spring one returns by itself. With Shift a held effect latches, pulsing, until its pad is
+  pressed again. Holding an effect isn't an undo step.
+
 ## [0.3.86] - 2026-12-15
 
 ### Added

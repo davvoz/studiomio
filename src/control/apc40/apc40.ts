@@ -6,8 +6,10 @@
  * the 8 "Device Control" knobs move the parameters of the chosen device (the "blue hand"),
  * in banks of 8. The LEDs are decided by the program, every round: clip colour, green for the one
  * playing, blinking for the queued one (the controller does it); only what changes is sent.
- * While the DJ view is on screen the grid plays the two decks instead: their tracks in the first two
- * columns, their loop controls on the right (see dj-layout); the rest stays as it is.
+ * While the DJ view is on screen the controller plays the two decks instead, deck A on the left half
+ * and deck B on the right one, with the master's effects along the bottom row of the grid (see
+ * dj-layout); Shift brings back the session's knobs, faders, buttons and block map (the effects stay,
+ * and with Shift they latch). The device knobs and the rest stay as they are.
  * The controller doesn't know Web MIDI: it receives messages with `receive` and sends with `out`. */
 import { type ParamSpec } from '../../devices/params';
 import type { DeviceId, TrackId } from '../../core/id';
@@ -27,7 +29,10 @@ import {
   CC, COLOR, CROSSFADE_LED, dongleChallenge, faderToDb, IDENTITY_REQUEST, identityDeviceId, introduction, isDongleResponse, knobToPan, ledMessages,
   MODE, NOTE, ON, padAt, padNote, paletteIndex, panToKnob, relative, RING, SCENES, STOP_LED, TRACKS, TRIGGERED,
 } from './protocol';
-import { djPad, jumpPadColor, loopPadColor, type DjPad } from './dj-layout';
+import {
+  deckButtons, djColumn, djPad, DJ_SLOT_ROWS, faderTarget, fxPadColor, jumpPadColor, knobMacro, loopPadColor, slipPadColor, stopPadColor, type DjPad,
+} from './dj-layout';
+import { MacroPads } from '../macro-pads';
 
 export { INSTRUMENT_KEY, type DetailView, type SurfaceEngine, type SurfaceHost } from '../session-surface';
 
@@ -54,6 +59,16 @@ interface DeckLeds {
   readonly state: TrackSessionState;
 }
 
+/** What the DJ grid's lights are computed from, once per round. */
+interface DjFrame {
+  readonly controls: DeckControls;
+  readonly decks: Record<CrossfadeSide, DeckLeds | null>;
+  readonly lengths: readonly number[];
+}
+
+/** A deck pad: neither free nor one of the master's effects. */
+type DeckPad = Exclude<DjPad, null | { kind: 'fx' }>;
+
 /** The buttons of the tracks' columns (the channel says which track). */
 const TRACK_BUTTONS: ReadonlySet<number> = new Set([NOTE.clipStop, NOTE.trackSelect, NOTE.activator, NOTE.solo, NOTE.recordArm, NOTE.crossfadeAssign]);
 
@@ -66,7 +81,10 @@ export class Apc40 extends SessionSurface {
   protected readonly label = 'APC40';
   protected readonly mergePrefix = 'apc';
   protected readonly width = TRACKS;
-  protected readonly height = SCENES;
+  /** In the DJ layout the decks' slots are one row fewer: the last is the master's effects. */
+  protected get height(): number {
+    return this.djControls ? DJ_SLOT_ROWS : SCENES;
+  }
   protected readonly maxSend = MAX_SEND;
   private tempoSteps = 0;
   private bankMode = false;
@@ -81,6 +99,8 @@ export class Apc40 extends SessionSurface {
   /** The Device knobs' device (and bank) last time, and when to resend its rings. */
   private ringsOf = '';
   private ringsAgainAt = Infinity;
+  /** The master's effects on the DJ layout's bottom row. */
+  private readonly fx = new MacroPads(this.host.store, this.host.springs);
 
   /** The controller has just been connected: it's asked who it is (see `handshake`). */
   start(): void {
@@ -147,11 +167,11 @@ export class Apc40 extends SessionSurface {
   private press(note: number, channel: number): void {
     const pad = padAt(note);
     const dj = this.djControls;
-    if (pad && dj && !this.shift) return this.pressDjPad(dj, djPad(pad.col, pad.row), pad.row);
+    if (pad && dj) return this.pressDjPad(dj, note, pad.col, pad.row);
     if (pad) return this.shift ? this.jumpToBlock(pad.col, pad.row) : this.launchPad(pad.col, pad.row);
     if (note >= NOTE.sceneLaunch && note < NOTE.sceneLaunch + SCENES) return this.launchScene(note - NOTE.sceneLaunch);
     if (TRACK_BUTTONS.has(note)) {
-      const track = this.trackAt(channel);
+      const track = this.buttonTrack(channel);
       if (track) this.pressTrackButton(note, track);
       return;
     }
@@ -168,18 +188,48 @@ export class Apc40 extends SessionSurface {
     return dj?.visible ? dj.controls : null;
   }
 
-  /** A deck's slot launches as in the session; a loop size loops (again: lets go), ◀ ▶ move it, as on screen. */
-  private pressDjPad(controls: DeckControls, pad: DjPad, row: number): void {
+  /** The DJ layout on screen without Shift: the halves play the decks, the knobs above and the faders their macros. */
+  private get djMode(): boolean {
+    return this.djControls !== null && !this.shift;
+  }
+
+  /** A deck's slot launches as in the session; a loop size loops (again: lets go), ◀ ▶ move it, Slip
+   *  and ■ as on screen; an effect pad plays the master's macro (with Shift it latches); with Shift
+   *  the other pads are the block map. */
+  private pressDjPad(controls: DeckControls, note: number, col: number, row: number): void {
+    const pad = djPad(col, row);
+    if (pad?.kind === 'fx') return this.pressEffect(note, pad.index);
+    if (this.shift) return this.jumpToBlock(col, row);
     const track = pad && djDecks(this.project)[pad.side];
-    if (!track) return;
+    if (!pad || !track) return;
     switch (pad.kind) {
       case 'slot': return this.launchTrackSlot(track, this.ring.scene + row);
       case 'jump': return controls.jump(track.id, pad.direction);
+      case 'slip': return controls.toggleSlip(track.id);
+      case 'stop': return this.host.engine.stopTrack(track.id);
       case 'loop': {
         const length = loopLengths(this.project.signature.beatsPerBar)[pad.index];
         if (length !== undefined) controls.toggleLoop(track.id, length);
       }
     }
+  }
+
+  /** Macro `index` of the master's first rack, from the pad `note`. */
+  private pressEffect(note: number, index: number): void {
+    const rack = this.project.racksOf(MASTER)[0];
+    if (rack) this.fx.press(note, MASTER, rack, index, this.shift);
+  }
+
+  /** The deck of column `col`'s half. */
+  private deckAt(col: number): Track | undefined {
+    return djDecks(this.project)[djColumn(col).side] ?? undefined;
+  }
+
+  /** The track of a column's buttons (stop, select…): in the DJ layout the deck of the halves' first columns. */
+  private buttonTrack(col: number): Track | undefined {
+    if (!this.djMode) return this.trackAt(col);
+    const side = deckButtons(col);
+    return side ? djDecks(this.project)[side] ?? undefined : undefined;
   }
 
   /** A button of a track's column: stop, select, activator (mute), solo, record arm, A|B (the
@@ -210,8 +260,8 @@ export class Apc40 extends SessionSurface {
       case NOTE.stopAllClips: engine.stopAllClips(); return true;
       case NOTE.shift: this.shift = true; return true;
       case NOTE.bank: this.bankMode = !this.bankMode; return true;
-      case NOTE.up: this.moveRing(0, -this.step(SCENES)); return true;
-      case NOTE.down: this.moveRing(0, this.step(SCENES)); return true;
+      case NOTE.up: this.moveRing(0, -this.step(this.height)); return true;
+      case NOTE.down: this.moveRing(0, this.step(this.height)); return true;
       case NOTE.left: this.moveRing(-this.step(TRACKS), 0); return true;
       case NOTE.right: this.moveRing(this.step(TRACKS), 0); return true;
       case NOTE.play:
@@ -237,6 +287,7 @@ export class Apc40 extends SessionSurface {
 
   private release(note: number): void {
     if (note === NOTE.shift) this.shift = false;
+    if (padAt(note)) this.fx.release(note);
     // once a track (or the master) is chosen, the rings are resent also after release
     if (note === NOTE.trackSelect || note === NOTE.master) this.ringsAgainAt = this.now() + RINGS_AGAIN_MS;
   }
@@ -288,7 +339,7 @@ export class Apc40 extends SessionSurface {
     if (!track) return null;
     const playing = this.host.engine.sessionState(track).playing;
     const r = this.ring;
-    const inRing = track.slots.findIndex((c, s) => c && s >= r.scene && s < r.scene + SCENES);
+    const inRing = track.slots.findIndex((c, s) => c && s >= r.scene && s < r.scene + this.height);
     const slot = playing?.slot ?? (inRing >= 0 ? inRing : track.slots.findIndex(Boolean));
     const clip = slot >= 0 ? track.slots[slot] : null;
     return clip ? slotRef(id, clip.id) : null;
@@ -297,16 +348,9 @@ export class Apc40 extends SessionSurface {
   // ---------------------------------------------------------------- continuous controls
 
   private control(cc: number, channel: number, value: number): void {
-    if (cc === CC.tempo) {
-      this.tempoSteps += relative(value) * (this.shift ? 0.1 : 1);
-      this.later('tempo', () => {
-        const steps = this.tempoSteps;
-        this.tempoSteps = 0;
-        if (steps) this.setBpm(this.project.tempo.bpm + steps, 'apc-tempo');
-      });
-      return;
-    }
+    if (cc === CC.tempo) return this.turnTempo(value);
     if (this.now() < this.settleUntil) return;
+    if (this.djMode && this.djControl(cc, channel, value)) return;
     if (cc === CC.trackFader) {
       const track = this.trackAt(channel);
       if (track) this.later(`vol-${track.id}`, () => this.move(setMixer(track.id, { volumeDb: faderToDb(value) }), `apc-vol-${track.id}`));
@@ -323,6 +367,33 @@ export class Apc40 extends SessionSurface {
       this.turnParam(cc - CC.deviceKnob, value / 127);
     }
     // cue level: studiomio doesn't have it yet
+  }
+
+  /** The tempo encoder: a BPM per step, a tenth with Shift. */
+  private turnTempo(value: number): void {
+    this.tempoSteps += relative(value) * (this.shift ? 0.1 : 1);
+    this.later('tempo', () => {
+      const steps = this.tempoSteps;
+      this.tempoSteps = 0;
+      if (steps) this.setBpm(this.project.tempo.bpm + steps, 'apc-tempo');
+    });
+  }
+
+  /** In the DJ layout each half's knobs above are its deck's macros 1-4, its first fader the deck's
+   *  volume and the others macros 5-7. False if it isn't one of those. */
+  private djControl(cc: number, col: number, value: number): boolean {
+    if (cc === CC.trackFader) {
+      const deck = this.deckAt(col), target = faderTarget(col);
+      if (!deck) return true;
+      if (target === 'volume') this.later(`vol-${deck.id}`, () => this.move(setMixer(deck.id, { volumeDb: faderToDb(value) }), `apc-vol-${deck.id}`));
+      else this.turnMacro(deck.id, target.macro, value);
+      return true;
+    }
+    if (cc < CC.trackKnob || cc >= CC.trackKnob + TRACKS) return false;
+    const knob = cc - CC.trackKnob, deck = this.deckAt(knob);
+    this.touch(ccKey(cc), value);
+    if (deck) this.turnMacro(deck.id, knobMacro(knob), value);
+    return true;
   }
 
   // ---------------------------------------------------------------- LED
@@ -344,13 +415,13 @@ export class Apc40 extends SessionSurface {
     const tracks = this.ringTracks();
 
     const dj = this.djControls;
-    if (dj && !this.shift) this.djLeds(note, dj);
+    if (dj) this.djLeds(note, dj);
     else this.gridLeds(note, tracks);
     // scenes (RGB buttons): steady green if one of their clips plays (like the clips), blinking if
     // something in the row is queued; otherwise the scene's colour (white if it has none), off
     // if the row is empty
     for (let i = 0; i < SCENES; i++) note(NOTE.sceneLaunch + i, sceneColor(this.sceneLight(i)));
-    tracks.forEach((t, c) => this.trackLeds(note, t, c));
+    tracks.forEach((_, c) => this.trackLeds(note, this.buttonTrack(c), c));
     note(NOTE.master, this.masterSelected);
     note(NOTE.stopAllClips, p.tracks.some(t => engine.sessionState(t).playing));
     // transport and navigation
@@ -366,10 +437,11 @@ export class Apc40 extends SessionSurface {
     note(NOTE.pan, true);
     note(NOTE.sends, false);
     note(NOTE.user, false);
-    // knobs above the tracks: the pan
+    // knobs above the tracks: the pan (in the DJ layout the decks' macros)
     tracks.forEach((t, c) => {
-      leds.set(ccKey(CC.trackRing + c), t ? RING.pan : RING.off);
-      leds.set(ccKey(CC.trackKnob + c), t ? panToKnob(t.mixer.pan) : 0);
+      const [style, value] = this.knobLight(t, c);
+      leds.set(ccKey(CC.trackRing + c), style);
+      leds.set(ccKey(CC.trackKnob + c), value);
     });
     this.deviceLeds(leds, note);
     note(NOTE.deviceLock, this.locked !== null);
@@ -388,30 +460,53 @@ export class Apc40 extends SessionSurface {
     }
   }
 
-  /** The DJ grid: the decks' slots as in the session, their loop sizes and ◀ ▶. */
+  /** A knob above the tracks: its ring's style and value. */
+  private knobLight(t: Track | undefined, col: number): readonly [style: number, value: number] {
+    if (!this.djMode) return t ? [RING.pan, panToKnob(t.mixer.pan)] : [RING.off, 0];
+    const deck = this.deckAt(col);
+    const macro = deck && this.project.racksOf(deck.id)[0]?.macros[knobMacro(col)];
+    return macro ? [RING.volume, Math.round(macro.value)] : [RING.off, 0];
+  }
+
+  /** The DJ grid: the decks' slots as in the session, their loop controls, the master's effects
+   *  (with Shift the block map, but for the effects). */
   private djLeds(note: SetNote, controls: DeckControls): void {
     const { engine } = this.host;
-    const decks = djDecks(this.project), lengths = loopLengths(this.project.signature.beatsPerBar);
+    const decks = djDecks(this.project);
     const view = (t: Track | null): DeckLeds | null => (t ? { track: t, state: engine.sessionState(t) } : null);
-    const shown: Record<CrossfadeSide, DeckLeds | null> = { A: view(decks.A), B: view(decks.B) };
+    const frame: DjFrame = { controls, decks: { A: view(decks.A), B: view(decks.B) }, lengths: loopLengths(this.project.signature.beatsPerBar) };
     for (let row = 0; row < SCENES; row++) {
-      for (let col = 0; col < TRACKS; col++) {
-        const pad = djPad(col, row);
-        const deck = pad && shown[pad.side];
-        note(padNote(col, row), deck ? this.djPadColor(controls, deck, pad, row, lengths) : COLOR.off);
-      }
+      for (let col = 0; col < TRACKS; col++) note(padNote(col, row), this.djPadColor(frame, col, row));
     }
   }
 
-  private djPadColor(controls: DeckControls, deck: DeckLeds, pad: Exclude<DjPad, null>, row: number, lengths: readonly number[]): number {
+  private djPadColor(frame: DjFrame, col: number, row: number): number {
+    const pad = djPad(col, row);
+    if (pad?.kind === 'fx') return this.effectColor(padNote(col, row), pad.index);
+    if (this.shift) return overviewColor(this.blockLight(col, row));
+    const deck = pad && frame.decks[pad.side];
+    return pad && deck ? this.deckPadColor(frame, deck, pad, row) : COLOR.off;
+  }
+
+  private deckPadColor({ controls, lengths }: DjFrame, deck: DeckLeds, pad: DeckPad, row: number): number {
     switch (pad.kind) {
       case 'slot': return padColor(this.slotLight(deck.track, this.ring.scene + row));
       case 'jump': return jumpPadColor(!!deck.state.playing);
+      case 'slip': return slipPadColor(controls.slips(deck.track.id));
+      case 'stop': return deck.state.queued === 'stop' ? TRIGGERED(COLOR.red) : stopPadColor(!!deck.state.playing);
       case 'loop': {
         const length = lengths[pad.index];
         return length === undefined ? COLOR.off : loopPadColor(controls.loopLight(deck.track.id, deck.state, length));
       }
     }
+  }
+
+  /** An effect pad: macro `index` of the master's first rack, off if it has none or moves nothing. */
+  private effectColor(note: number, index: number): number {
+    const macro = this.project.racksOf(MASTER)[0]?.macros[index];
+    if (!macro?.mappings.length) return fxPadColor('none');
+    const light = this.fx.light(note, macro);
+    return fxPadColor(light === 'off' ? 'ready' : light);
   }
 
   /** The buttons of the column of track `t` (`c`: its channel). */

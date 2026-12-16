@@ -15,7 +15,7 @@ import type { DeviceSettings } from '../model/device';
 import type { ModTarget } from '../model/envelope';
 import { MASTER, type ChainOwner, type Project } from '../model/project';
 import {
-  chainItems, MACRO_MAX, macroName, macroOf, macroParam, rackName, springOf, type ChainItem, type DeviceKey, type Rack,
+  chainItems, MACRO_MAX, macroMode, macroName, macroOf, macroParam, macroValueFor, rackName, springOf, type ChainItem, type DeviceKey, type Rack,
 } from '../model/rack';
 import { GroupTrack, MidiTrack, type Track } from '../model/track';
 import type { ClipRef } from '../store/clip-ref';
@@ -24,6 +24,7 @@ import type { Edit, ProjectStore } from '../store/project-store';
 import { setMacro } from '../store/rack-edits';
 import type { SlotRef } from '../store/session-edits';
 import type { DeckControls } from '../ui/dj/deck-controls';
+import type { SpringHolder } from './macro-pads';
 import { isArmed, slotFace } from '../ui/session/slot-face';
 import type { ControlledDevice, SessionRing, UiState } from '../ui/ui-state';
 
@@ -66,6 +67,8 @@ export interface SurfaceDj {
 export interface SurfaceHost {
   /** The DJ view, if the app has one: while it's shown the APC40 plays the two decks. */
   readonly dj?: SurfaceDj;
+  /** Who returns the spring macros: a pad holding one says when it's let go. */
+  readonly springs?: SpringHolder;
   readonly store: ProjectStore;
   readonly ui: UiState;
   readonly engine: SurfaceEngine;
@@ -459,6 +462,18 @@ export abstract class SessionSurface {
     // a spring returns by itself: pulling it isn't an undo step (the knob doesn't say
     // when it's let go: the spring waits for it to be still)
     if (rack?.macros[index] && springOf(rack.macros[index])) this.later(id, () => this.host.store.apply(edit, { transient: true }));
+    else this.later(id, () => this.move(edit, `${this.mergePrefix}-${id}`));
+  }
+
+  /** Macro `index` of the owner's first rack (the one the DJ view shows) to `value` (0..127), as its
+   *  knob on screen: a sweep is one undo step; a spring or a button isn't a step. */
+  protected turnMacro(owner: ChainOwner, index: number, value: number): void {
+    const rack = this.project.racksOf(owner)[0], macro = rack?.macros[index];
+    if (!rack || !macro) return;
+    const mode = macroMode(macro);
+    const edit = setMacro(owner, rack.id, index, macroValueFor(mode, value));
+    const id = `macro-${owner}-${rack.id}-${index}`;
+    if (mode === 'spring' || mode === 'button') this.later(id, () => this.host.store.apply(edit, { transient: true }));
     else this.later(id, () => this.move(edit, `${this.mergePrefix}-${id}`));
   }
 

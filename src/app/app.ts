@@ -717,6 +717,7 @@ export class App implements Commands, TimelineActions {
     const djView = this.djView;
     const surfaces = new ControlSurfaces({
       dj: { get visible() { return djView.showsDecks; }, controls: djView.controls },
+      springs: this.springs,
       store: this.store, ui: this.ui, engine: this.audio.engine, recorder: this.recorder, arrangementRecorder: this.arrangementRecorder,
       togglePlay: () => this.togglePlay(),
       stopAndRewind: () => this.stopAndRewind(),
