@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.89] - 2026-12-16
+
 ### Fixed
 - In the DJ view, a live loop let go with Slip, released on the downbeat, came back a beat late:
   the drop now lands on the beat nearest to what's heard, or at once (still in phase) if that beat
