@@ -468,7 +468,7 @@ export abstract class SessionSurface {
   /** Macro `index` of the owner's first rack (the one the DJ view shows) to `value` (0..127), as its
    *  knob on screen: a sweep is one undo step; a spring or a button isn't a step. */
   protected turnMacro(owner: ChainOwner, index: number, value: number): void {
-    const rack = this.project.racksOf(owner)[0], macro = rack?.macros[index];
+    const rack = this.project.chainRacksOf(owner)[0], macro = rack?.macros[index];
     if (!rack || !macro) return;
     const mode = macroMode(macro);
     const edit = setMacro(owner, rack.id, index, macroValueFor(mode, value));

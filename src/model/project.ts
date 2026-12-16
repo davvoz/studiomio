@@ -11,7 +11,7 @@ import { DEFAULT_LAUNCH_QUANTUM } from './launch';
 import { MidiClip } from './midi-clip';
 import { checkRecordQuantize, NO_RECORD_QUANTIZE, sameRecordQuantize, type RecordQuantize } from './record-settings';
 import { checkMidiMap, NO_MIDI, type MidiMap, type MidiTarget } from './midi-map';
-import { checkRacks, findRack, NO_RACKS, pruneRacks, type DeviceKey, type RackList } from './rack';
+import { chainRacks, checkRacks, findRack, NO_RACKS, pruneRacks, type DeviceKey, type Rack, type RackList } from './rack';
 import type { SampleRef } from './sample';
 import { BusTrack, DEFAULT_MIXER, GroupTrack, type MixerSettings, type Track } from './track';
 
@@ -286,6 +286,12 @@ export class Project {
   /** The racks of the chain of a track or of the master. */
   racksOf(owner: ChainOwner): RackList {
     return owner === MASTER ? this.masterRacks : this.requireTrack(owner).racks;
+  }
+
+  /** The chain's racks that aren't inside another, in the order of the sound (the first is the one
+   *  the DJ view and the controllers play). */
+  chainRacksOf(owner: ChainOwner): Rack[] {
+    return chainRacks(this.chainKeys(owner), this.racksOf(owner));
   }
 
   /** The chain's devices in the order of the sound ("instrument" for the instrument). */

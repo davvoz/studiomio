@@ -11,10 +11,12 @@
  * the loop, or jump; Slip; ■ stops the deck). The bottom row is the master's first rack: macro 1 to 8.
  * Above the grid each half's four knobs are macros 1-4 of its deck's first rack; below, its first
  * fader is the deck's volume and the other three are macros 5-7, and its first column of buttons is
- * the deck's (stop, select, mute, solo, arm, A|B). Here there's only the map and the colours. */
+ * the deck's (stop, select, mute, solo, arm, A|B); in the other three columns the Clip Stop and Select
+ * buttons are the deck's effects, macros 1-6 of its second rack. Here there's only the map and the
+ * colours. */
 import type { CrossfadeSide } from '../../model/crossfader';
 import type { LoopLight } from '../../ui/dj/deck-controls';
-import { ANIMATION, COLOR, rgbLed, TRACKS } from './protocol';
+import { ANIMATION, COLOR, NOTE, rgbLed, TRACKS } from './protocol';
 
 const SIDES: readonly CrossfadeSide[] = ['A', 'B'];
 /** The columns of each half. */
@@ -74,6 +76,24 @@ export function deckButtons(col: number): CrossfadeSide | null {
   const { side, place } = djColumn(col);
   return place === 0 ? side : null;
 }
+
+/** The deck's rack whose macros its effect buttons play: the second (the first is on the knobs). */
+export const DECK_FX_RACK = 1;
+/** The rows of buttons, below the grid, that play the decks' effects in the halves' other columns:
+ *  Clip Stop macros 1-3, Select macros 4-6. */
+const DECK_FX_ROWS: readonly number[] = [NOTE.clipStop, NOTE.trackSelect];
+
+/** The deck effect of button `note` in column `col`: macro `index` of the second rack of deck
+ *  `side`; null if that button isn't one. */
+export function deckEffect(note: number, col: number): { readonly side: CrossfadeSide; readonly index: number } | null {
+  const row = DECK_FX_ROWS.indexOf(note);
+  const { side, place } = djColumn(col);
+  return row < 0 || place === 0 ? null : { side, index: row * (HALF - 1) + place - 1 };
+}
+
+/** Every deck effect button: its note and column. */
+export const DECK_FX_BUTTONS: readonly (readonly [note: number, col: number])[] =
+  DECK_FX_ROWS.flatMap(note => Array.from({ length: TRACKS }, (_, col) => [note, col] as const)).filter(([note, col]) => deckEffect(note, col));
 
 /* Each kind of pad has its own hue, so that it's told from the others at a glance, and from the
  * slots (green and the clips' colours): full when it's on, dark when it's not. */

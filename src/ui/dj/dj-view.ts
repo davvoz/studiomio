@@ -62,7 +62,7 @@ interface DeckParts {
 const macroShape = (m: Macro): string => [m.name, m.mode ?? '', m.mappings.length].join('/');
 
 const rackShape = (p: Project, owner: TrackId | typeof MASTER): string => {
-  const rack = p.racksOf(owner)[0];
+  const rack = p.chainRacksOf(owner)[0];
   return rack ? [rack.id, ...rack.macros.map(macroShape)].join(',') : '-';
 };
 
@@ -167,7 +167,7 @@ export class DjView {
     const crossfader = this.crossfader = crossfaderSlider(this.deps.store);
     const middle = el('div', { className: 'dj-middle' },
       el('div', { className: 'dj-xfade' }, el('span', {}, 'A'), crossfader, el('span', {}, 'B')));
-    const masterRack = p.racksOf(MASTER)[0];
+    const masterRack = p.chainRacksOf(MASTER)[0];
     this.machine = masterRack ? new MacroRow(this.deps.store, p, MASTER, masterRack) : null;
     const master = el('div', { className: 'dj-master' },
       el('span', { className: 'dj-label' }, masterRack?.name ?? 'Master'),
@@ -191,7 +191,7 @@ export class DjView {
       };
       clips.set(slot, b);
     }
-    const rack = p.racksOf(track.id)[0];
+    const rack = p.chainRacksOf(track.id)[0];
     return {
       track,
       loops: this.loopButtons(side, track.id, p.signature.beatsPerBar),
@@ -274,11 +274,11 @@ export class DjView {
       const track = p.track(parts.track.id);
       if (!track) continue;
       setVolume(parts.volume, track.mixer.volumeDb);
-      const rack = p.racksOf(track.id)[0];
+      const rack = p.chainRacksOf(track.id)[0];
       if (rack && parts.macros) parts.macros.update(rack);
     }
     if (this.crossfader) this.crossfader.value = String(p.crossfader);
-    const masterRack = p.racksOf(MASTER)[0];
+    const masterRack = p.chainRacksOf(MASTER)[0];
     if (masterRack && this.machine) this.machine.update(masterRack);
   }
 

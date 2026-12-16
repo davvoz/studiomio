@@ -48,6 +48,16 @@ describe('rack: groups', () => {
     expect(r.order()).toEqual([INSTRUMENT_DEVICE, r.a, r.b, r.c]); // the devices stay where they are
   });
 
+  it('the racks in the order of the chain: those not inside another, whatever order they were made in', () => {
+    const r = rig();
+    r.store.apply(groupDevices(r.t, [r.c]));
+    r.store.apply(groupDevices(r.t, [r.a, r.b]));
+    r.store.apply(groupDevices(r.t, [r.a])); // inside the second one
+    const [ab, c] = [rackOf(r.racks(), r.b), rackOf(r.racks(), r.c)];
+    expect(r.racks()[0]).toBe(ab); // the bigger first
+    expect(r.store.project.chainRacksOf(r.t)).toEqual([ab, c]);
+  });
+
   it('Instrument Rack: the instrument with its effects', () => {
     const r = rig();
     r.store.apply(groupDevices(r.t, [INSTRUMENT_DEVICE, r.a]));

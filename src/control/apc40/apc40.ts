@@ -7,9 +7,10 @@
  * in banks of 8. The LEDs are decided by the program, every round: clip colour, green for the one
  * playing, blinking for the queued one (the controller does it); only what changes is sent.
  * While the DJ view is on screen the controller plays the two decks instead, deck A on the left half
- * and deck B on the right one, with the master's effects along the bottom row of the grid (see
- * dj-layout); Shift brings back the session's knobs, faders, buttons and block map (the effects stay,
- * and with Shift they latch). The device knobs and the rest stay as they are.
+ * and deck B on the right one, with the master's effects along the bottom row of the grid and each
+ * deck's effects on Clip Stop and Select of its half (see dj-layout); Shift brings back the session's
+ * knobs, faders, buttons and block map (the effects stay, and with Shift they latch). The device
+ * knobs and the rest stay as they are.
  * The controller doesn't know Web MIDI: it receives messages with `receive` and sends with `out`. */
 import { type ParamSpec } from '../../devices/params';
 import type { DeviceId, TrackId } from '../../core/id';
@@ -30,7 +31,7 @@ import {
   MODE, NOTE, ON, padAt, padNote, paletteIndex, panToKnob, relative, RING, SCENES, STOP_LED, TRACKS, TRIGGERED,
 } from './protocol';
 import {
-  deckButtons, djColumn, djPad, DJ_SLOT_ROWS, faderTarget, fxPadColor, jumpPadColor, knobMacro, loopPadColor, slipPadColor, stopPadColor, type DjPad,
+  DECK_FX_BUTTONS, DECK_FX_RACK, deckButtons, deckEffect, djColumn, djPad, DJ_SLOT_ROWS, faderTarget, fxPadColor, jumpPadColor, knobMacro, loopPadColor, slipPadColor, stopPadColor, type DjPad,
 } from './dj-layout';
 import { MacroPads } from '../macro-pads';
 
@@ -157,7 +158,7 @@ export class Apc40 extends SessionSurface {
 
   protected input(kind: number, channel: number, number: number, value: number): boolean {
     if (kind === 0x90 && value > 0) this.press(number, channel);
-    else if (kind === 0x80 || kind === 0x90) this.release(number);
+    else if (kind === 0x80 || kind === 0x90) this.release(number, channel);
     else if (kind === 0xb0) this.control(number, channel, value);
     return kind !== 0x80 && kind !== 0x90;
   }
@@ -169,6 +170,8 @@ export class Apc40 extends SessionSurface {
     const dj = this.djControls;
     if (pad && dj) return this.pressDjPad(dj, note, pad.col, pad.row);
     if (pad) return this.shift ? this.jumpToBlock(pad.col, pad.row) : this.launchPad(pad.col, pad.row);
+    const deckFx = dj && deckEffect(note, channel);
+    if (deckFx) return this.pressDeckEffect(buttonKey(note, channel), deckFx.side, deckFx.index);
     if (note >= NOTE.sceneLaunch && note < NOTE.sceneLaunch + SCENES) return this.launchScene(note - NOTE.sceneLaunch);
     if (TRACK_BUTTONS.has(note)) {
       const track = this.buttonTrack(channel);
@@ -216,8 +219,15 @@ export class Apc40 extends SessionSurface {
 
   /** Macro `index` of the master's first rack, from the pad `note`. */
   private pressEffect(note: number, index: number): void {
-    const rack = this.project.racksOf(MASTER)[0];
+    const rack = this.project.chainRacksOf(MASTER)[0];
     if (rack) this.fx.press(note, MASTER, rack, index, this.shift);
+  }
+
+  /** Macro `index` of the second rack of deck `side`, from the button `key` (with Shift it latches). */
+  private pressDeckEffect(key: number, side: CrossfadeSide, index: number): void {
+    const deck = djDecks(this.project)[side];
+    const rack = deck && this.project.chainRacksOf(deck.id)[DECK_FX_RACK];
+    if (deck && rack) this.fx.press(key, deck.id, rack, index, this.shift);
   }
 
   /** The deck of column `col`'s half. */
@@ -285,9 +295,10 @@ export class Apc40 extends SessionSurface {
     }
   }
 
-  private release(note: number): void {
+  private release(note: number, channel: number): void {
     if (note === NOTE.shift) this.shift = false;
     if (padAt(note)) this.fx.release(note);
+    else if (TRACK_BUTTONS.has(note)) this.fx.release(buttonKey(note, channel));
     // once a track (or the master) is chosen, the rings are resent also after release
     if (note === NOTE.trackSelect || note === NOTE.master) this.ringsAgainAt = this.now() + RINGS_AGAIN_MS;
   }
@@ -422,6 +433,7 @@ export class Apc40 extends SessionSurface {
     // if the row is empty
     for (let i = 0; i < SCENES; i++) note(NOTE.sceneLaunch + i, sceneColor(this.sceneLight(i)));
     tracks.forEach((_, c) => this.trackLeds(note, this.buttonTrack(c), c));
+    if (dj) this.deckEffectLeds(note);
     note(NOTE.master, this.masterSelected);
     note(NOTE.stopAllClips, p.tracks.some(t => engine.sessionState(t).playing));
     // transport and navigation
@@ -464,7 +476,7 @@ export class Apc40 extends SessionSurface {
   private knobLight(t: Track | undefined, col: number): readonly [style: number, value: number] {
     if (!this.djMode) return t ? [RING.pan, panToKnob(t.mixer.pan)] : [RING.off, 0];
     const deck = this.deckAt(col);
-    const macro = deck && this.project.racksOf(deck.id)[0]?.macros[knobMacro(col)];
+    const macro = deck && this.project.chainRacksOf(deck.id)[0]?.macros[knobMacro(col)];
     return macro ? [RING.volume, Math.round(macro.value)] : [RING.off, 0];
   }
 
@@ -501,9 +513,22 @@ export class Apc40 extends SessionSurface {
     }
   }
 
+  /** The decks' effect buttons: lit while their macro is on (Clip Stop blinks while it's latched). */
+  private deckEffectLeds(note: SetNote): void {
+    const decks = djDecks(this.project);
+    for (const [n, c] of DECK_FX_BUTTONS) {
+      const fx = deckEffect(n, c);
+      const deck = fx && decks[fx.side];
+      const macro = fx && deck && this.project.chainRacksOf(deck.id)[DECK_FX_RACK]?.macros[fx.index];
+      const light = macro ? this.fx.light(buttonKey(n, c), macro) : 'off';
+      if (n === NOTE.clipStop) note(n, light === 'latched' ? STOP_LED.blink : STOP_LED[light], c);
+      else note(n, light !== 'off', c);
+    }
+  }
+
   /** An effect pad: macro `index` of the master's first rack, off if it has none or moves nothing. */
   private effectColor(note: number, index: number): number {
-    const macro = this.project.racksOf(MASTER)[0]?.macros[index];
+    const macro = this.project.chainRacksOf(MASTER)[0]?.macros[index];
     if (!macro?.mappings.length) return fxPadColor('none');
     const light = this.fx.light(note, macro);
     return fxPadColor(light === 'off' ? 'ready' : light);
@@ -580,6 +605,10 @@ function overviewColor(light: BlockLight): number {
 }
 
 /** A LED's value: a boolean is on or off, a number is already the colour or the state. */
+/** A button's key among the effects held (MacroPads): the buttons below the grid have the same note
+ *  in every column, and the pads' keys are their notes (below 128). */
+const buttonKey = (note: number, channel: number): number => 128 * (channel + 1) + note;
+
 function ledValue(v: number | boolean): number {
   if (typeof v === 'number') return v;
   return v ? ON : 0;

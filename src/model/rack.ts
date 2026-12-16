@@ -185,6 +185,11 @@ export const parentOf = (racks: RackList, rack: Rack): Rack | undefined => outer
 /** The racks inside a rack, at every depth. */
 export const innerRacks = (racks: RackList, rack: Rack): Rack[] => racks.filter(r => isInside(racks, r, rack));
 
+/** The racks that aren't inside another, in the order of the chain: the first one is the first the
+ *  chain shows, whatever order the racks were made in (the list keeps the bigger ones first). */
+export const chainRacks = (order: readonly DeviceKey[], racks: RackList): Rack[] =>
+  racks.filter(r => !parentOf(racks, r)).sort((a, b) => order.indexOf(a.devices[0]) - order.indexOf(b.devices[0]));
+
 
 /** Each rack before those it has inside: after a rack has grown, it stays before those
  *  that had its same devices. */

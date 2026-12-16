@@ -6,6 +6,15 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Added
+- On the APC40 mkII in the DJ view, each deck has its own effects: in each half's columns 2-4 the
+  Clip Stop and Select buttons play macros 1-6 of the deck's second rack, like the master's effects
+  (on while held, latched with Shift; Clip Stop blinks while latched).
+
+### Changed
+- A chain's "first rack", the one the DJ view shows and the controllers play, is the first in the
+  chain's order, not the biggest: adding a second rack after it no longer takes its place.
+
 ## [0.3.87] - 2026-12-16
 
 ### Changed

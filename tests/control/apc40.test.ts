@@ -6,9 +6,9 @@ import { Apc40, INSTRUMENT_KEY, type DetailView, type SurfaceEngine } from '../.
 import type { SurfaceDj, SurfaceRecorder } from '../../src/control/session-surface';
 import { SessionRecorder } from '../../src/app/session-recorder';
 import {
-  ANIMATION, CC, COLOR, CROSSFADE_LED, dbToFader, RING, dongleChallenge, faderToDb, IDENTITY_REQUEST, introduction, ON, knobToPan, MODE, NOTE, padAt, padNote, paletteIndex, panToKnob,
+  ANIMATION, CC, COLOR, CROSSFADE_LED, STOP_LED, dbToFader, RING, dongleChallenge, faderToDb, IDENTITY_REQUEST, introduction, ON, knobToPan, MODE, NOTE, padAt, padNote, paletteIndex, panToKnob,
 } from '../../src/control/apc40/protocol';
-import { djPad } from '../../src/control/apc40/dj-layout';
+import { deckEffect, djPad } from '../../src/control/apc40/dj-layout';
 import type { SpringHolder } from '../../src/control/macro-pads';
 import { DeckControls } from '../../src/ui/dj/deck-controls';
 import { paramFromUnit, paramToUnit } from '../../src/devices/params';
@@ -1081,6 +1081,40 @@ describe('APC40 mkII: the DJ layout', () => {
     r.press(padNote(3, 2));
     r.press(padNote(3, 0));
     expect(r.engine.calls).toEqual([`jump ${r.a} 4`, `loop ${r.a} null`]);
+  });
+
+  it('Clip Stop and Select of each half\'s columns 2-4 play its deck\'s second rack, macros 1-6; with Shift they latch', () => {
+    expect([deckEffect(NOTE.clipStop, 1), deckEffect(NOTE.trackSelect, 3), deckEffect(NOTE.clipStop, 5), deckEffect(NOTE.trackSelect, 6)]).toEqual([
+      { side: 'A', index: 0 }, { side: 'A', index: 5 }, { side: 'B', index: 0 }, { side: 'B', index: 4 },
+    ]);
+    expect([deckEffect(NOTE.clipStop, 0), deckEffect(NOTE.trackSelect, 4), deckEffect(NOTE.solo, 1)]).toEqual([null, null, null]);
+    const r = djRig();
+    r.store.apply(addEffect(r.a, 'delay', 'Delay'));
+    const delay = r.store.project.effectsOf(r.a).at(-1)?.id;
+    if (!delay) throw new Error('no delay');
+    r.store.apply(groupDevices(r.a, [delay]));
+    const fxRack = r.store.project.chainRacksOf(r.a)[1].id;
+    r.store.apply(mapMacro(r.a, fxRack, 0, delay, 'mix'));
+    r.store.apply(mapMacro(r.a, fxRack, 4, delay, 'feedback'));
+    r.store.apply(setMacroMode(r.a, fxRack, 0, 'button'));
+    const fx = (i: number) => r.store.project.chainRacksOf(r.a)[1].macros[i].value;
+    r.start();
+    r.press(NOTE.clipStop, 1);
+    expect([fx(0), r.led(NOTE.clipStop, 1)]).toEqual([127, STOP_LED.on]);
+    r.release(NOTE.clipStop, 1);
+    expect([fx(0), r.led(NOTE.clipStop, 1)]).toEqual([0, STOP_LED.off]);
+    r.press(NOTE.shift);
+    r.press(NOTE.trackSelect, 2); // macro 5
+    r.release(NOTE.trackSelect, 2);
+    r.press(NOTE.clipStop, 1);
+    r.release(NOTE.clipStop, 1);
+    r.release(NOTE.shift);
+    expect([fx(4), r.led(NOTE.trackSelect, 2), fx(0), r.led(NOTE.clipStop, 1)]).toEqual([127, ON, 127, STOP_LED.blink]);
+    r.press(NOTE.clipStop, 1);
+    expect(fx(0)).toBe(0);
+    r.press(NOTE.clipStop, 5); // deck B has no second rack
+    expect(r.engine.calls).toEqual([]);
+    expect(r.ui.track).not.toBe(r.a);
   });
 
   it('leaving the DJ view the controller is the session again; a held effect still lets go', () => {
