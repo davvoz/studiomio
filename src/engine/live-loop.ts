@@ -3,9 +3,10 @@
  * clip's content, so it works the same across the clip's own loop. The stretch is the block of the
  * clip's grid holding what plays (loop 4 bars at bar 6: bars 5-8), and nothing jumps when it's taken
  * or let go: the loop starts where the music reaches the block's end, and a loop let go goes on
- * from where it is when it next wraps. Let go with "slip", the clip goes back, on the next beat, to
- * where it would be had it never looped. A jump moves the clip (and its loop) by whole beats on the
- * next beat, so it stays in phase. All pure: the session applies the switches. */
+ * from where it is when it next wraps. Let go with "slip", the clip goes back, on the beat nearest to
+ * what's heard (at once if that beat has gone by), to where it would be had it never looped. A jump
+ * moves the clip (and its loop) by whole beats on that same beat, so it stays in phase. All pure:
+ * the session applies the switches. */
 import type { Beats } from '../core/music-time';
 import type { ClipId } from '../core/id';
 
@@ -38,6 +39,11 @@ export interface SourceSwitch {
 
 const mod = (a: number, n: number): number => ((a % n) + n) % n;
 
+/** Where a change asked at `clock` (the moment heard) is made: on the nearest beat, or at `earliest`
+ *  (the first moment that can still change) if that beat comes before it. The changes made here
+ *  keep the clip in phase, so a press a touch after the downbeat isn't pushed to the next beat. */
+const onBeat = (clock: number, earliest: number): number => Math.max(earliest, Math.round(clock));
+
 /** Beats since the clip's start that `src` plays at clock moment `clock`. */
 export function elapsedAt(src: ClipSource, clock: number): Beats {
   const r = src.roll;
@@ -61,20 +67,20 @@ export function enterLoop(src: ClipSource, clock: number, length: Beats): Source
   };
 }
 
-/** Out of the loop: with `slip` back where the clip would be without it, on the next beat; otherwise
- *  on from the loop where it would wrap. Null if `src` isn't looping. */
-export function exitLoop(src: ClipSource, clock: number, slip: boolean): SourceSwitch | null {
+/** Out of the loop at `clock`. With `slip` back where the clip would be without it, see `onBeat`.
+ *  Otherwise on from the loop where it would wrap. Null if `src` isn't looping. */
+export function exitLoop(src: ClipSource, clock: number, slip: boolean, earliest = clock): SourceSwitch | null {
   if (!src.roll) return null;
-  if (slip) return { at: Math.ceil(clock - EPS), source: { kind: 'clip', clip: src.clip, origin: src.origin, continued: true } };
+  if (slip) return { at: onBeat(clock, earliest), source: { kind: 'clip', clip: src.clip, origin: src.origin, continued: true } };
   const at = nextWrap(src, clock), reached = elapsedAt(src, clock) + (at - clock);
   return { at, source: { kind: 'clip', clip: src.clip, origin: at - reached, continued: true } };
 }
 
-/** `by` beats ahead (back if negative) on the next beat: a looping clip moves its loop and stays at
- *  the same point of it, the other jumps. Null if it would go before the clip's start. The clip
- *  stays where it would be without the loop: slip comes back there. */
-export function jumpBy(src: ClipSource, clock: number, by: Beats): SourceSwitch | null {
-  const at = Math.ceil(clock - EPS), r = src.roll;
+/** `by` beats ahead (back if negative), asked at `clock`, see `onBeat`: a looping clip moves its
+ *  loop and stays at the same point of it, the other jumps. Null if it would go before the clip's
+ *  start. The clip stays where it would be without the loop: slip comes back there. */
+export function jumpBy(src: ClipSource, clock: number, by: Beats, earliest = clock): SourceSwitch | null {
+  const at = onBeat(clock, earliest), r = src.roll;
   if (r) return r.start + by < -EPS ? null : { at, source: { ...src, roll: { ...r, start: r.start + by }, continued: true } };
   return elapsedAt(src, at) + by < -EPS ? null : { at, source: { ...src, origin: src.origin - by, continued: true } };
 }

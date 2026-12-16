@@ -145,15 +145,16 @@ export class Session {
   }
 
   /** The live loop of the clip the track plays at `clock`: `length` beats (see live-loop), or out of
-   *  it with null (`slip`: back where the clip would be). Returns where it's heard, null if nothing changes. */
-  liveLoop(track: TrackId, clock: number, length: number | null, slip = false): number | null {
-    return this.tracks.get(track)?.carry(clock, src => (length === null ? exitLoop(src, clock, slip) : enterLoop(src, clock, length))) ?? null;
+   *  it with null (`slip`: back where the clip would be, not before `earliest`). Returns where it's
+   *  heard, null if nothing changes. */
+  liveLoop(track: TrackId, clock: number, length: number | null, slip = false, earliest = clock): number | null {
+    return this.tracks.get(track)?.carry(clock, src => (length === null ? exitLoop(src, clock, slip, earliest) : enterLoop(src, clock, length))) ?? null;
   }
 
-  /** The clip the track plays at `clock` jumps `by` beats (back if negative) on the next beat, its
-   *  live loop with it; see live-loop. Returns where it's heard, null if nothing changes. */
-  liveJump(track: TrackId, clock: number, by: number): number | null {
-    return this.tracks.get(track)?.carry(clock, src => jumpBy(src, clock, by)) ?? null;
+  /** The clip the track plays at `clock` jumps `by` beats (back if negative), its live loop with
+   *  it; see live-loop. Returns where it's heard, null if nothing changes. */
+  liveJump(track: TrackId, clock: number, by: number, earliest = clock): number | null {
+    return this.tracks.get(track)?.carry(clock, src => jumpBy(src, clock, by, earliest)) ?? null;
   }
 
   /** The tracks taken by the session go back to their timeline from `at`; returns which. */

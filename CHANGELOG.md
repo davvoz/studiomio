@@ -6,6 +6,11 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Fixed
+- In the DJ view, a live loop let go with Slip, released on the downbeat, came back a beat late:
+  the drop now lands on the beat nearest to what's heard, or at once (still in phase) if that beat
+  has just gone by. The ◀ ▶ jumps follow the same rule instead of waiting for the next beat.
+
 ## [0.3.88] - 2026-12-16
 
 ### Added

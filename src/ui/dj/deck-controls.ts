@@ -13,7 +13,8 @@ import { deckClipSlots, PHRASE_BARS, type LoadedClip } from './dj-decks';
 /** What the controls use of the engine (PlaybackEngine already is one). */
 export interface DeckEngine {
   sessionState(track: Track): TrackSessionState;
-  liveLoop(track: TrackId, length: Beats | null, slip?: boolean): void;
+  liveLoop(track: TrackId, length: Beats | null): void;
+  slipOut(track: TrackId): void;
   liveJump(track: TrackId, by: Beats): void;
 }
 
@@ -51,7 +52,8 @@ export class DeckControls {
     if (!t) return;
     const off = this.engine.sessionState(t).playing?.loop?.length === length;
     this.chosen.set(track, length);
-    this.engine.liveLoop(track, off ? null : length, this.slipping.has(track));
+    if (off && this.slipping.has(track)) this.engine.slipOut(track);
+    else this.engine.liveLoop(track, off ? null : length);
     this.changed();
   }
 

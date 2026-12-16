@@ -197,27 +197,44 @@ export class PlaybackEngine {
   }
 
   /** The live loop of the clip the track plays (see live-loop): `length` beats over the block
-   *  holding what plays, or out of it with null (`slip`: back where the clip would be, otherwise on
-   *  from the loop). Only while playing, on a track playing a session clip with no launch queued. */
-  liveLoop(track: TrackId, length: Beats | null, slip = false): void {
+   *  holding what plays, or out of it with null (on from the loop). Only while playing, on a track
+   *  playing a session clip with no launch queued. */
+  liveLoop(track: TrackId, length: Beats | null): void {
     const valid = length === null || (Number.isFinite(length) && length > 0);
-    if (valid) this.carry(track, clock => this.session.liveLoop(track, clock, length, slip));
+    if (valid) this.carry(track, clock => this.session.liveLoop(track, clock, length));
   }
 
-  /** The clip the track plays jumps `by` beats (back if negative) on the next beat, in phase; in a
-   *  live loop the loop moves with it. Nothing before the clip's start. */
+  /** Out of the live loop with slip: back where the clip would be had it never looped, reckoned on
+   *  what's heard rather than on what's already scheduled (that runs a lookahead ahead: let go on
+   *  the downbeat, the clip would come back a beat late). On the nearest beat, or as soon as
+   *  possible if it has gone by. Same conditions as `liveLoop`. */
+  slipOut(track: TrackId): void {
+    if (this.playing) this.carry(track, () => this.session.liveLoop(track, this.clock, null, true, this.soonest()));
+  }
+
+  /** The clip the track plays jumps `by` beats (back if negative), in phase; in a live loop the
+   *  loop moves with it. Nothing before the clip's start. Reckoned on what's heard, like `slipOut`:
+   *  on the nearest beat, or as soon as possible if it has gone by. */
   liveJump(track: TrackId, by: Beats): void {
-    if (Number.isFinite(by) && by !== 0) this.carry(track, clock => this.session.liveJump(track, clock, by));
+    if (this.playing && Number.isFinite(by) && by !== 0) this.carry(track, () => this.session.liveJump(track, this.clock, by, this.soonest()));
   }
 
-  /** A change of the clip a track plays (live loop, jump) from the first moment not yet scheduled:
-   *  what was scheduled after the change is cut there. Only while playing. */
+  /** The first clock moment that can still change (a source started now is heard from there). */
+  private soonest(): number {
+    return this.scheduler.clockAt(this.graph.currentTime + this.startLatency) ?? this.scheduler.scheduledClock;
+  }
+
+  /** A change of the clip a track plays (live loop, jump), as a rule from the first moment not yet
+   *  scheduled: what was scheduled after the change is cut there. A change that comes earlier (a
+   *  slip release) takes the track again from its moment. Only while playing. */
   private carry(track: TrackId, change: (clock: number) => number | null): void {
     if (!this.playing) return;
     this.session.prune(this.clock);
     const at = change(this.scheduler.scheduledClock);
     if (at === null) return;
-    this.cutTrack(track, this.scheduler.timeAtClock(at));
+    const time = this.scheduler.timeAtClock(at);
+    if (at < this.scheduler.scheduledClock) this.retake([track], false, [], time);
+    else this.cutTrack(track, time);
     this.events.emit('session');
   }
 
@@ -487,8 +504,9 @@ export class PlaybackEngine {
   }
 
   /** Only the tracks `ids` (changed, or with the audio just arrived) and, with `master`, the master's
-   *  curves resume from a moment later; the others continue without noticing. */
-  private retake(ids: Iterable<TrackId>, master = false, mods: readonly ChainModulators[] = []): void {
+   *  curves resume from a moment later (`time`, within what's scheduled); the others continue
+   *  without noticing. */
+  private retake(ids: Iterable<TrackId>, master = false, mods: readonly ChainModulators[] = [], time?: number): void {
     const now = this.graph.currentTime;
     this.scheduler.advance(now);
     const sources: ScheduledSource[] = master ? [this.masterModulator] : [];
@@ -500,7 +518,7 @@ export class PlaybackEngine {
     }
     // the modulators after the curves: they also hear the curves moving their parameters
     sources.push(...mods);
-    this.scheduler.retake(now + this.startLatency, sources);
+    this.scheduler.retake(time ?? now + this.startLatency, sources);
   }
 
   private restartAt(beat: Beats, clock: number, time: number): void {

@@ -39,7 +39,7 @@ describe('live loop: reckoning', () => {
     expect([8, 9, 10].map(c => elapsedAt(four.source, c))).toEqual([6, 7, 4]);
   });
 
-  it('let go, it goes on from the loop where it would wrap; with slip, back where the clip would be on the next beat', () => {
+  it('let go, it goes on from the loop where it would wrap; with slip, back where the clip would be on the nearest beat', () => {
     const looped = enterLoop(launched(0), 5, 4).source;
     const on = exitLoop(looped, 13.5, false)!; // plays 5.5; the loop would wrap at 16
     expect(on.at).toBe(16);
@@ -48,13 +48,22 @@ describe('live loop: reckoning', () => {
     const slip = exitLoop(looped, 13.5, true)!;
     expect(slip.at).toBe(14);
     expect(elapsedAt(slip.source, 14)).toBe(14);
+    expect(exitLoop(looped, 13.9, true)!.at).toBe(14);
+    const late = exitLoop(looped, 14.2, true)!; // a touch after the downbeat: at once, not on the next beat
+    expect(late.at).toBe(14.2);
+    expect(elapsedAt(late.source, 14.2)).toBeCloseTo(14.2);
+    expect(exitLoop(looped, 13.9, true, 14.05)!.at).toBe(14.05); // the beat can no longer change: as soon as possible
     expect(exitLoop(launched(0), 3, false)).toBeNull();
   });
 
-  it('a jump moves the clip by whole beats on the next beat; a looping clip moves its loop and keeps its place in it', () => {
-    const plain = jumpBy(launched(0), 9.3, 16)!;
+  it('a jump moves the clip by whole beats on the nearest beat; a looping clip moves its loop and keeps its place in it', () => {
+    const plain = jumpBy(launched(0), 9.7, 16)!;
     expect(plain.at).toBe(10);
     expect(elapsedAt(plain.source, 10)).toBe(26);
+    const late = jumpBy(launched(0), 9.3, 16)!; // a touch after the downbeat: at once, in phase
+    expect(late.at).toBe(9.3);
+    expect(elapsedAt(late.source, 9.3)).toBeCloseTo(25.3);
+    expect(jumpBy(launched(0), 9.7, 16, 10.1)!.at).toBe(10.1); // the beat can no longer change
     expect(jumpBy(launched(0), 9.3, -16)).toBeNull(); // before the clip's start
     expect(elapsedAt(jumpBy(launched(0), 20, -16)!.source, 20)).toBe(4);
     const looped = enterLoop(launched(0), 5, 4).source; // [4, 8)
@@ -133,13 +142,24 @@ describe('live loop: in the engine', () => {
     expect(r.heard(4.5)).toEqual([[1, 4.55], [2, 5.05], [3, 5.55], [4, 6.05], [5, 6.55]]);
   });
 
-  it('let go with slip, it goes back on the next beat where the clip would be', () => {
+  it('let go with slip, it goes back where the clip would be, at once if the nearest beat has gone by', () => {
     const r = rig();
     r.engine.launchSlot(r.track, 0);
     r.runUntil(1.3);
     r.engine.liveLoop(r.track, 4);
     r.runUntil(4.2); // the clock is at about 8.3 beats, scheduled until about 8.7
-    r.engine.liveLoop(r.track, null, true);
+    r.engine.slipOut(r.track);
+    r.runUntil(5.6);
+    expect(r.heard(4.5)).toEqual([[9, 4.55], [10, 5.05], [11, 5.55]]);
+  });
+
+  it('let go with slip just before a beat already scheduled, it comes back on that beat, not a beat late', () => {
+    const r = rig();
+    r.engine.launchSlot(r.track, 0);
+    r.runUntil(1.3);
+    r.engine.liveLoop(r.track, 4);
+    r.runUntil(4.375); // the clock is at 8.65 beats, scheduled until about 9.05: beat 9 is already on its way
+    r.engine.slipOut(r.track);
     r.runUntil(5.6);
     expect(r.heard(4.5)).toEqual([[9, 4.55], [10, 5.05], [11, 5.55]]);
   });
@@ -169,9 +189,18 @@ describe('live loop: in the engine', () => {
     expect(r.heard(2)).toEqual([[2, 2.05], [5, 2.55], [4, 3.05], [5, 3.55], [4, 4.05]]);
     r.engine.liveLoop(r.track, null);
     r.runUntil(5.2); // let go where it would wrap (beat 10 = 5.05 s): on from 6
-    r.engine.liveJump(r.track, -4); // on beat 11 (5.55 s) it plays 3 instead of 7
+    r.engine.liveJump(r.track, -4); // beat 10 has gone by: at once, in phase; on beat 11 (5.55 s) it plays 3 instead of 7
     r.runUntil(6.2);
     expect(r.heard(4.5)).toEqual([[5, 4.55], [6, 5.05], [3, 5.55], [4, 6.05]]);
+  });
+
+  it('a jump just before a beat already scheduled comes on that beat, not a beat late', () => {
+    const r = rig();
+    r.engine.launchSlot(r.track, 0);
+    r.runUntil(4.375); // the clock is at 8.65 beats, scheduled until about 9.05: beat 9 is already on its way
+    r.engine.liveJump(r.track, 4);
+    r.runUntil(5.6);
+    expect(r.heard(4.5)).toEqual([[13, 4.55], [14, 5.05], [15, 5.55]]);
   });
 
   it('a launch ends the loop', () => {

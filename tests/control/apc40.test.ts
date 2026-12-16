@@ -39,7 +39,8 @@ class FakeEngine implements SurfaceEngine {
   /** The playing curves: the offset of each target ("owner|key"). */
   readonly curves = new Map<string, number>();
   launchSlot(track: TrackId, slot: number) { this.calls.push(`slot ${track} ${slot}`); }
-  liveLoop(track: TrackId, length: number | null, slip = false) { this.calls.push(`loop ${track} ${length}${slip ? ' slip' : ''}`); }
+  liveLoop(track: TrackId, length: number | null) { this.calls.push(`loop ${track} ${length}`); }
+  slipOut(track: TrackId) { this.calls.push(`loop ${track} null slip`); }
   liveJump(track: TrackId, by: number) { this.calls.push(`jump ${track} ${by}`); }
   launchScene(index: number) { this.calls.push(`scene ${index}`); }
   stopTrack(track: TrackId) { this.calls.push(`stop ${track}`); }

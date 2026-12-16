@@ -17,7 +17,8 @@ function rig() {
   const calls: string[] = [];
   const engine = {
     sessionState: (_: Track) => state,
-    liveLoop: (t: TrackId, length: number | null, slip = false) => { calls.push(`loop ${t === track} ${length} ${slip}`); },
+    liveLoop: (t: TrackId, length: number | null) => { calls.push(`loop ${t === track} ${length} false`); },
+    slipOut: (t: TrackId) => { calls.push(`loop ${t === track} null true`); },
     liveJump: (t: TrackId, by: number) => { calls.push(`jump ${t === track} ${by}`); },
   };
   const controls = new DeckControls(() => store.project, engine);
@@ -45,7 +46,7 @@ describe('DeckControls', () => {
     r.setState({ playing: { slot: 0, elapsed: 3, loop: { start: 0, length: 8 } }, queued: null, followsArrangement: false });
     r.controls.jump(r.track, 1);
     r.controls.toggleLoop(r.track, 8);
-    expect(r.calls).toEqual(['loop true 8 true', 'jump true -8', 'jump true 8', 'loop true null true']);
+    expect(r.calls).toEqual(['loop true 8 false', 'jump true -8', 'jump true 8', 'loop true null true']);
     expect(r.controls.slips(r.track)).toBe(true);
     expect(changes).toBe(3);
   });

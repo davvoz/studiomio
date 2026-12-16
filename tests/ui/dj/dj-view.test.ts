@@ -23,7 +23,7 @@ function rig() {
   const states = new Map<TrackId, TrackSessionState>();
   const engine = {
     playing: false,
-    launchSlot: vi.fn(), stopTrack: vi.fn(), liveLoop: vi.fn(), liveJump: vi.fn(), onSessionChange: vi.fn(),
+    launchSlot: vi.fn(), stopTrack: vi.fn(), liveLoop: vi.fn(), slipOut: vi.fn(), liveJump: vi.fn(), onSessionChange: vi.fn(),
     sessionState: (t: { id: TrackId }) => states.get(t.id) ?? { playing: null, queued: null, followsArrangement: true },
   };
   /** The clips whose audio is still being prepared. */
@@ -83,17 +83,17 @@ describe('the DJ view', () => {
     const sizes = [...r.deck('a').querySelectorAll<HTMLButtonElement>('.dj-loop')];
     expect(sizes.map(b => b.textContent)).toEqual(['1/4', '1/2', '1', '2', '4', '8', '16']);
     sizes[4].click();
-    expect(r.engine.liveLoop).toHaveBeenLastCalledWith(r.track(0), 16, false);
+    expect(r.engine.liveLoop).toHaveBeenLastCalledWith(r.track(0), 16);
     r.states.set(r.track(0), { playing: { slot: 0, elapsed: 3, loop: { start: 0, length: 16 } }, queued: null, followsArrangement: false });
     const slip = r.deck('a').querySelector<HTMLButtonElement>('.dj-slip')!;
     slip.click();
     expect(slip.classList.contains('on')).toBe(true);
     sizes[4].click();
-    expect(r.engine.liveLoop).toHaveBeenLastCalledWith(r.track(0), null, true);
+    expect(r.engine.slipOut).toHaveBeenLastCalledWith(r.track(0));
     sizes[0].click(); // another size changes the loop
-    expect(r.engine.liveLoop).toHaveBeenLastCalledWith(r.track(0), 1, true);
+    expect(r.engine.liveLoop).toHaveBeenLastCalledWith(r.track(0), 1);
     r.deck('b').querySelectorAll<HTMLButtonElement>('.dj-loop')[2].click(); // deck B: its own slip, off
-    expect(r.engine.liveLoop).toHaveBeenLastCalledWith(r.track(1), 4, false);
+    expect(r.engine.liveLoop).toHaveBeenLastCalledWith(r.track(1), 4);
   });
 
   it('◀ ▶ move the loop by its size; without a loop they jump by the size last chosen, a phrase at first', () => {
