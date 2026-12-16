@@ -78,7 +78,7 @@ export class FakeBuffer implements AudioBufferLike {
     this.channels = Array.from({ length: numberOfChannels }, () => new Float32Array(length));
   }
   get duration() { return this.length / this.sampleRate; }
-  copyToChannel(source: Float32Array, channel: number) { this.channels[channel].set(source); }
+  getChannelData(channel: number) { return this.channels[channel]; }
 }
 
 abstract class FakeScheduled extends FakeNode {

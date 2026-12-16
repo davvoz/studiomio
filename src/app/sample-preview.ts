@@ -4,6 +4,7 @@
 import type { BrowserPayload } from '../browser/item';
 import type { SampleId } from '../core/id';
 import type { AudioData } from '../dsp/types';
+import { fillChannels } from '../engine/audio-graph';
 import type { BrowserPreview } from '../ui/browser/browser-view';
 
 /** How many decoded files to keep. */
@@ -42,7 +43,7 @@ export class SamplePreview implements BrowserPreview {
     const ctx = this.context;
     if (ctx.state !== 'running') void ctx.resume();
     const buffer = ctx.createBuffer(audio.channels.length, n, audio.sampleRate);
-    audio.channels.forEach((c, i) => buffer.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+    fillChannels(buffer, audio.channels);
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
     gain.gain.value = PREVIEW_GAIN;

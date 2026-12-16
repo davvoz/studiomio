@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DspEngine } from '../src/dsp/engine';
 import { defaultStretchers } from '../src/dsp/stretch/warp-renderer';
+import { SampleLibrary } from '../src/engine/sample-library';
+import type { AudioData } from '../src/dsp/types';
 import type { MessagePortLike } from '../src/workers/rpc';
 import { DspService, toSharedChannels } from '../src/workers/dsp-service';
 import type { PooledWorker } from '../src/workers/worker-pool';
@@ -53,6 +55,20 @@ describe('the DSP service', () => {
     const shared = toSharedChannels(ch);
     expect(shared[0].buffer).toBeInstanceOf(SharedArrayBuffer);
     expect([...shared[0]]).toEqual([1, 2]);
+    expect(toSharedChannels(shared)[0]).toBe(shared[0]); // already shared: not copied again
+  });
+
+  it('the library keeps the same shared copy it gives the workers, not a second one', async () => {
+    vi.stubGlobal('crossOriginIsolated', true);
+    const loaded: AudioData[] = [];
+    const library = new SampleLibrary({ loadSource: async (_id, audio) => { loaded.push(audio); }, dropSource: async () => {}, renderWarp: async () => [] });
+    const decoded = { channels: [new Float32Array([0.5, -0.5])], sampleRate: SR };
+    await library.add('s1' as never, decoded);
+    const kept = library.get('s1' as never)!;
+    expect(kept.channels[0].buffer).toBeInstanceOf(SharedArrayBuffer);
+    expect(kept.channels[0]).toBe(loaded[0].channels[0]);
+    expect([...kept.channels[0]]).toEqual([0.5, -0.5]);
+    expect(kept.sampleRate).toBe(SR);
   });
 
   it('the engine says which implementation each warp mode uses', () => {

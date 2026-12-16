@@ -392,6 +392,8 @@ button.keyboard.on { background: var(--keys); border-color: var(--keys); color: 
 /* ---------------------------------------------------------------- status bar */
 .status { display: flex; gap: 12px; padding: 5px 12px; background: var(--panel); border-top: 1px solid var(--line); color: var(--muted); min-height: 26px; }
 .status-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perf-meter { align-self: center; font: 10.5px ui-monospace, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+.perf-meter.stalled { color: var(--warn, #e8a33d); }
 .status .version { font-size: 10.5px; opacity: .6; align-self: center; user-select: text; }
 
 /* ---------------------------------------------------------------- master */

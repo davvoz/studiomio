@@ -38,7 +38,7 @@ export interface AudioBufferLike {
   readonly length: number;
   readonly sampleRate: number;
   readonly numberOfChannels: number;
-  copyToChannel(source: Float32Array<ArrayBuffer>, channel: number): void;
+  getChannelData(channel: number): Float32Array;
 }
 
 export interface ScheduledNodeLike extends AudioNodeLike {
@@ -75,6 +75,12 @@ export const dbToGain = (db: number): number => (db <= -70 ? 0 : Math.pow(10, db
 /** Channels → graph buffer. */
 export function toAudioBuffer(graph: AudioGraph, channels: readonly Float32Array[], sampleRate: number): AudioBufferLike {
   const buf = graph.createBuffer(channels.length, Math.max(1, channels[0].length), sampleRate);
-  channels.forEach((c, i) => buf.copyToChannel(c as Float32Array<ArrayBuffer>, i));
+  fillChannels(buf, channels);
   return buf;
+}
+
+/** Copies the channels into the buffer. Written through getChannelData because copyToChannel
+ *  refuses the samples kept in shared memory. */
+export function fillChannels(buf: AudioBufferLike, channels: readonly Float32Array[]): void {
+  channels.forEach((c, i) => buf.getChannelData(i).set(c));
 }

@@ -4,6 +4,7 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, session, shell, type IpcMainInvokeEvent, type OpenDialogOptions } from 'electron';
 import updater from 'electron-updater';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { freemem, totalmem } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { loadPresets, removePreset, savePreset, type StoredPreset } from './presets.js';
 import * as folders from './project-folders.js';
@@ -100,15 +101,17 @@ function createWindow(): BrowserWindow {
   return win;
 }
 
+/** A note in Documents/studiomio/Blocchi: what happened, the version and when, the details. */
+async function note(what: string, detail: string): Promise<void> {
+  const dir = join(app.getPath('documents'), 'studiomio', 'Blocchi');
+  const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, `${stamp}.txt`), [what, `studiomio ${app.getVersion()} · ${new Date().toString()}`, '', detail, ''].join('\n'));
+}
+
 /** When the window stops responding (a computation that never ends) or closes by itself,
  *  logs in Documents/studiomio/Blocchi where the code was running: it tells what to fix. */
 function watchHangs(win: BrowserWindow): void {
-  const dir = join(app.getPath('documents'), 'studiomio', 'Blocchi');
-  const note = async (what: string, detail: string) => {
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, `${stamp}.txt`), [what, `studiomio ${app.getVersion()} · ${new Date().toString()}`, '', detail, ''].join('\n'));
-  };
   win.on('unresponsive', () => {
     // if no code is running at that moment the promise never arrives: wait briefly
     const stack = Promise.race([
@@ -134,6 +137,17 @@ const text = (v: unknown): string => {
   if (typeof v !== 'string' || !v) throw new TypeError('expected text');
   return v;
 };
+
+/** Diagnostics (src/ui/diagnostics/perf-meter.ts): the PC's free memory and the app's
+ *  (all its processes), and the short stalls, noted next to the hangs. */
+function handleSystem(): void {
+  const mb = 1024 * 1024;
+  handle('system:memory', async () => {
+    const kb = app.getAppMetrics().reduce((sum, m) => sum + m.memory.workingSetSize, 0);
+    return { freeMB: freemem() / mb, totalMB: totalmem() / mb, appMB: kb / 1024 };
+  });
+  handle('system:note-stall', detail => note('The app stood still.', text(detail)));
+}
 
 /** The user's presets and racks: files in Documents, so they survive uninstalling the app
  *  or clearing its data, and can be copied by hand to another computer. */
@@ -245,6 +259,7 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(async () => {
     protocol.handle(SCHEME, serve);
     handlePresets();
+    handleSystem();
     handleProjectFolders(() => win, await folders.projectFolderIn(launchArgs(process.argv)));
     // MIDI (APC40), project folders and the rest: granted only to the app itself.
     const ours = (url: string) => url.startsWith(ORIGIN);

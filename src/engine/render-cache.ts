@@ -34,8 +34,9 @@ export class RenderCache {
   private readonly hurry: HurryFn;
 
   constructor(private readonly render: RenderFn, options: { readonly budgetBytes?: number; readonly hurry?: HurryFn } = {}) {
-    // a 2-minute stereo render takes about 40 MB: a DJ set of twenty tracks fits
-    this.budgetBytes = options.budgetBytes ?? 1024 * 1024 * 1024;
+    // a minute of stereo render takes about 20 MB: the hour of a DJ set (1.2 GB) is prepared all
+    // in advance, within the three quarters that ClipAudio may fill ahead
+    this.budgetBytes = options.budgetBytes ?? 2 * 1024 * 1024 * 1024;
     this.hurry = options.hurry ?? (() => {});
   }
 

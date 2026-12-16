@@ -4,11 +4,13 @@ import type { AudioData } from '../dsp/types';
 import type { DspProtocol } from './dsp-protocol';
 import { WorkerPool, type WorkerFactory } from './worker-pool';
 
-/** Copies the channels into shared memory, if the page allows it (cross-origin isolated):
- *  so all the workers read the same sample without duplicating it. */
+/** The channels in shared memory, if the page allows it (cross-origin isolated): so the app and
+ *  all the workers read the same sample without duplicating it. Channels already shared stay as
+ *  they are; without shared memory they are returned as they are (each message copies them). */
 export function toSharedChannels(channels: readonly Float32Array[]): Float32Array[] {
-  if (typeof SharedArrayBuffer === 'undefined' || !globalThis.crossOriginIsolated) return channels.map(c => c.slice());
+  if (typeof SharedArrayBuffer === 'undefined' || !globalThis.crossOriginIsolated) return [...channels];
   return channels.map(c => {
+    if (c.buffer instanceof SharedArrayBuffer) return c;
     const shared = new Float32Array(new SharedArrayBuffer(c.byteLength));
     shared.set(c);
     return shared;
@@ -34,6 +36,11 @@ export class DspService {
 
   get workers(): number {
     return this.pool.size;
+  }
+
+  /** Tasks being computed and waiting their turn (diagnostics). */
+  get load(): { readonly running: number; readonly waiting: number } {
+    return this.pool.load;
   }
 
   async loadSource(sourceId: string, audio: AudioData): Promise<void> {

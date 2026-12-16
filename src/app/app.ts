@@ -47,6 +47,7 @@ import { bindKeys, KEYMAP, releaseSelectsAfterClick, type Commands } from '../ui
 import { ArrangementView } from '../ui/timeline/arrangement-view';
 import { MasterAutomation } from '../ui/master-automation';
 import { DrawMode } from '../ui/draw-mode';
+import { PerfMeter } from '../ui/diagnostics/perf-meter';
 import { gridLabel, nudgeGrid, type GridSetting } from '../ui/timeline/geometry';
 import { MasterStrip } from '../ui/master-strip';
 import { DjView } from '../ui/dj/dj-view';
@@ -282,7 +283,7 @@ export class App implements Commands, TimelineActions {
     work.append(views, this.bottom.element);
     const workspace = Object.assign(document.createElement('div'), { className: 'workspace' });
     workspace.append(this.browser.element, work);
-    this.statusBar.append(this.status, Object.assign(document.createElement('span'), { className: 'version', textContent: `v${__APP_VERSION__}` }));
+    this.statusBar.append(this.status, this.perfMeter().element, Object.assign(document.createElement('span'), { className: 'version', textContent: `v${__APP_VERSION__}` }));
     root.append(menuBar.element, transport.element, workspace, this.statusBar);
     const viewButton = (text: string, title: string, run: () => void) => Object.assign(document.createElement('button'), { textContent: text, title, onclick: run });
     this.viewButtons = {
@@ -803,6 +804,15 @@ export class App implements Commands, TimelineActions {
 
   say(text: string): void {
     this.status.textContent = text;
+  }
+
+  /** Temporary diagnostics in the status bar: memory, renders, stalls (see PerfMeter). */
+  private perfMeter(): PerfMeter {
+    const { dsp, renders, clips } = this.audio;
+    return new PerfMeter({
+      renders: () => ({ ...dsp.load, cacheBytes: renders.usedBytes }),
+      preparing: () => this.store.project.tracks.flatMap(t => t.slots).filter(c => c instanceof AudioClip && clips.preparing(c)).length,
+    });
   }
 
   /** Cursor position (for automated tests). */

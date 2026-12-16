@@ -26,4 +26,9 @@ contextBridge.exposeInMainWorld('studiomioDesktop', {
     launched: () => ipcRenderer.invoke('folders:launched'),
     onOpen: (fn: (folder: string) => void) => { ipcRenderer.on('folders:open', (_event, folder: string) => fn(folder)); },
   },
+  // temporary diagnostics (src/ui/diagnostics/perf-meter.ts)
+  system: {
+    memory: () => ipcRenderer.invoke('system:memory'),
+    noteStall: (text: string) => ipcRenderer.invoke('system:note-stall', text),
+  },
 });

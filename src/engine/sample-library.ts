@@ -1,6 +1,7 @@
 import type { SampleId } from '../core/id';
 import type { WarpJob } from '../dsp/stretch/warp-renderer';
 import type { AudioData } from '../dsp/types';
+import { toSharedChannels } from '../workers/dsp-service';
 
 /** The part of the DSP needed by the samples and the renders (DspService satisfies it). */
 export interface DspBackend {
@@ -11,7 +12,8 @@ export interface DspBackend {
   hurryWarp?(key: string): void;
 }
 
-/** Decoded audio of the project's samples, also loaded in the DSP workers. */
+/** Decoded audio of the project's samples, also loaded in the DSP workers: one copy in shared
+ *  memory when the page allows it (a long DJ set's samples take more than a GB). */
 export class SampleLibrary {
   private readonly audio = new Map<SampleId, AudioData>();
 
@@ -26,8 +28,9 @@ export class SampleLibrary {
   }
 
   async add(id: SampleId, data: AudioData): Promise<void> {
-    await this.dsp.loadSource(id, data);
-    this.audio.set(id, data);
+    const audio = { channels: toSharedChannels(data.channels), sampleRate: data.sampleRate };
+    await this.dsp.loadSource(id, audio);
+    this.audio.set(id, audio);
   }
 
   async remove(id: SampleId): Promise<void> {

@@ -67,6 +67,11 @@ export class WorkerPool<C extends CommandMap> {
     return this.slots.length;
   }
 
+  /** Tasks being computed and waiting their turn (diagnostics). */
+  get load(): { readonly running: number; readonly waiting: number } {
+    return { running: this.slots.filter(s => s.task).length, waiting: this.queue.length };
+  }
+
   call<K extends Command<C>>(command: K, payload: RequestOf<C, K>, opts: CallOptions = {}): Promise<ResultOf<C, K>> {
     if (this.disposed) return Promise.reject(new Error('WorkerPool closed'));
     return new Promise<ResultOf<C, K>>((resolve, reject) => {

@@ -6,6 +6,17 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Added
+- A meter in the status bar: the PC's free memory, the app's, the renders at work, the clips still
+  being prepared and the longest pause of the last second. When the app stands still it says so
+  in orange (the list in its tooltip), and pauses of a second or more go in the Blocchi folder too.
+
+### Fixed
+- In the DJ view, the clips of the last scenes of a long set started seconds late the first time:
+  they weren't prepared in advance for lack of room. Each sample is now kept in memory once instead
+  of twice, and the room for the prepared clips doubled: an hour of DJ set is all ready to launch,
+  with the app using less memory than before.
+
 ## [0.3.89] - 2026-12-16
 
 ### Fixed
