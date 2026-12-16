@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.87] - 2026-12-16
+
 ### Changed
 - The APC40 mkII in the DJ view is split in two equal halves, deck A on the left and deck B on the
   right, with no need to select a track. Each half has its deck's clips, loop sizes 1/4 to 16 bars,
