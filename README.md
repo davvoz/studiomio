@@ -20,8 +20,9 @@
 </p>
 
 **studiomio** is a free, open-source DAW for writing electronic music and playing it live. Sketch and record
-in the session, arrange on the timeline, launch scenes from a grid controller. The synths, the drums, the
-effects and the warp engine are all its own, written from scratch in TypeScript.
+in the session, arrange on the timeline, launch scenes from a grid controller, mix two tracks on decks in the
+DJ view. The synths, the drums, the effects and the warp engine are all its own, written from scratch in
+TypeScript.
 
 Its workflow follows Ableton Live's closely, so Live users will find their way. It is an independent project,
 not affiliated with Ableton.
@@ -64,7 +65,11 @@ between arrangement and session, click a scene on the right. Then drop an audio 
 A canvas timeline with loop, adaptive or fixed grid, fades, time selection, consolidate and master automation.
 Nested groups and send buses. The piano roll has velocities, fold, quantize, draw mode and a note preview.
 Clips carry their own modulation curves on volume, pan and any parameter or macro, and the curves follow
-the clip's loop.
+the clip's loop. As in Live, Play starts from the clip or the spot you click, and the arrow keys move the loop.
+
+**● Rec** records MIDI straight onto the timeline: with the loop on, each round adds its notes, and the knobs
+you move become the new clip's curves. A track renders to an audio track with its instrument and effects,
+like Live's Freeze and Flatten, and *Export the tracks as WAV* writes one stem per track.
 
 ### Warp
 
@@ -77,12 +82,25 @@ and crop are per clip, and renders happen in parallel workers.
 ### Play live
 
 - **Session** with quantized launch, from none to four bars, and a return to the arrangement per track.
-- **MIDI recording** into the session with overdub, input quantization, latency compensation and recorded
-  knob movements.
+- **MIDI recording** into the session or onto the timeline, with overdub, input quantization, latency
+  compensation and recorded knob movements.
+- **A crossfader** as in Live: each track, group or bus goes on side A or B, and the APC40's fader moves it.
 - **Controllers, plug and play:** Akai APC40 mkII and Novation Launchpad X, Mini MK3, Pro MK3 and MK2. Clip
   grid with the clips' colours, mixer, device knobs with their LED rings, transport.
 - **Anything else** through a MIDI map and a computer-keyboard map. MIDI keyboards and the computer keyboard
   play the armed tracks.
+
+### Mix on two decks
+
+<img src="docs/readme/dj.png" width="100%" alt="The DJ view: deck A plays the Acido track a bar before its drop, deck B is held in a live two-bar loop. Below, each deck's clips, loop sizes, volume and rack macros, the crossfader in the middle and the master's Machine rack at the bottom.">
+
+The **◎ DJ view**, next to Arrangement and Session, plays a two-track project as two decks on the sides of the
+crossfader. Each deck shows its scrolling wave and the whole clip, where it is in bars and phrases, its clips,
+its volume and its rack's macros; in the middle sit the crossfader and the master's effects. Loops of 1/4 to
+16 bars are set live, **Slip** lets the clip go on underneath and come back where it would have been, and
+◀ ▶ jump by the loop's size. On the APC40 mkII the grid splits in two halves, one per deck, with clips, loops,
+jumps and the deck's effects, and the bottom row plays the master's. Audio clips are prepared in the
+background as the project opens, so an hour of set is ready at the first launch.
 
 ### Shape with racks
 
@@ -146,18 +164,31 @@ Short tutorials made in the app, with its factory instruments.
 
 <table>
   <tr>
-    <td align="center" width="20%"><a href="https://www.youtube.com/shorts/16uQhePKlOo"><img src="https://i.ytimg.com/vi/16uQhePKlOo/oar2.jpg" width="138" alt="Video: a rap beat from scratch in the session"></a></td>
-    <td align="center" width="20%"><a href="https://www.youtube.com/shorts/8qigcKNuqm4"><img src="https://i.ytimg.com/vi/8qigcKNuqm4/oar2.jpg" width="138" alt="Video: four kinds of macro"></a></td>
-    <td align="center" width="20%"><a href="https://www.youtube.com/shorts/uOZxWOy7Fvg"><img src="https://i.ytimg.com/vi/uOZxWOy7Fvg/oar2.jpg" width="138" alt="Video: an acid line with no notes drawn"></a></td>
-    <td align="center" width="20%"><a href="https://www.youtube.com/shorts/COXqZ12rhGY"><img src="https://i.ytimg.com/vi/COXqZ12rhGY/oar2.jpg" width="138" alt="Video: wobble bass modulation routing"></a></td>
-    <td align="center" width="20%"><a href="https://www.youtube.com/shorts/4d6gxcUzk7o"><img src="https://i.ytimg.com/vi/4d6gxcUzk7o/oar2.jpg" width="138" alt="Video: hard techno rumble kick"></a></td>
+    <td align="center" width="25%"><a href="https://www.youtube.com/shorts/WryNLOo6xGs"><img src="https://i.ytimg.com/vi/WryNLOo6xGs/oar2.jpg" width="160" alt="Video: one APC40, two decks, the DJ view"></a></td>
+    <td align="center" width="25%"><a href="https://www.youtube.com/shorts/gl7rbkSQ60U"><img src="https://i.ytimg.com/vi/gl7rbkSQ60U/oar2.jpg" width="160" alt="Video: a 16-bar drum and bass loop becomes a track"></a></td>
+    <td align="center" width="25%"><a href="https://www.youtube.com/shorts/16uQhePKlOo"><img src="https://i.ytimg.com/vi/16uQhePKlOo/oar2.jpg" width="160" alt="Video: a rap beat from scratch in the session"></a></td>
+    <td align="center" width="25%"><a href="https://www.youtube.com/shorts/8qigcKNuqm4"><img src="https://i.ytimg.com/vi/8qigcKNuqm4/oar2.jpg" width="160" alt="Video: four kinds of macro"></a></td>
   </tr>
   <tr>
+    <td align="center"><b>One APC40, two decks</b><br><sub>the DJ view</sub></td>
+    <td align="center"><b>Loop to track</b><br><sub>drum and bass, step by step</sub></td>
     <td align="center"><b>Rap beat from scratch</b><br><sub>recording and overdub</sub></td>
     <td align="center"><b>Four kinds of macro</b><br><sub>knob, button, toggle, spring</sub></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" width="25%"><a href="https://www.youtube.com/shorts/uOZxWOy7Fvg"><img src="https://i.ytimg.com/vi/uOZxWOy7Fvg/oar2.jpg" width="160" alt="Video: an acid line with no notes drawn"></a></td>
+    <td align="center" width="25%"><a href="https://www.youtube.com/shorts/COXqZ12rhGY"><img src="https://i.ytimg.com/vi/COXqZ12rhGY/oar2.jpg" width="160" alt="Video: wobble bass modulation routing"></a></td>
+    <td align="center" width="25%"><a href="https://www.youtube.com/shorts/4d6gxcUzk7o"><img src="https://i.ytimg.com/vi/4d6gxcUzk7o/oar2.jpg" width="160" alt="Video: hard techno rumble kick"></a></td>
+    <td align="center" width="25%"></td>
+  </tr>
+  <tr>
     <td align="center"><b>Acid, no notes drawn</b><br><sub>Analog's sequencer in a rack</sub></td>
     <td align="center"><b>Wobble routing</b><br><sub>modulations in Prisma</sub></td>
     <td align="center"><b>Rumble kick</b><br><sub>hard techno, from scratch</sub></td>
+    <td align="center"></td>
   </tr>
 </table>
 
@@ -170,9 +201,9 @@ used to make and play full sets, but you should know what it isn't yet.
 
 | | |
 |---|---|
-| ✅ **Solid** | Windows app, session and arrangement, the instruments and effects, saving with backup and crash recovery, APC40 mkII (played live on the hardware) |
-| 🟡 **Less tested** | Linux packages. The Launchpads: written from their protocol, not verified on the hardware yet. If yours misbehaves, `studiomio.surfaces.report()` in the console says what it sends |
-| ⬜ **Not there** | Audio recording from an input · VST and other plugins · tempo automation · recording onto the timeline · macOS package · a hosted web version |
+| ✅ **Solid** | Windows app, session and arrangement, MIDI recording, the instruments and effects, saving with backup and crash recovery, APC40 mkII (played live on the hardware) |
+| 🟡 **Less tested** | The DJ view and its APC40 layout, new in December 2026. Linux packages. The Launchpads: written from their protocol, not verified on the hardware yet. If yours misbehaves, `studiomio.surfaces.report()` in the console says what it sends |
+| ⬜ **Not there** | Audio recording from an input · VST and other plugins · tempo automation · macOS package · a hosted web version |
 
 Found something broken? Open an [issue](https://github.com/davvoz/studiomio/issues). The version number is at the
 bottom right of the window.
@@ -243,7 +274,7 @@ src/
   workers/      typed RPC, worker pool, DspService
   browser/      the browser as data: sources, items, search
   control/      controllers via Web MIDI: APC40 mkII, Launchpad X / Mini MK3 / Pro MK3 / MK2
-  ui/           timeline, session, piano roll, audio editor, modulations, device chain
+  ui/           timeline, session, DJ view, piano roll, audio editor, modulations, device chain
                 (controls generated from the parameters, graphic panels registered in displays.ts)
   app/          assembly: AudioContext, workers, engine, commands, opening and saving
 electron/       main.ts: serves dist/ from app://studiomio with COOP/COEP, permissions, updates
