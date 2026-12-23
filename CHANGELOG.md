@@ -6,6 +6,8 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+## [0.3.91] - 2026-12-23
+
 ### Added
 - Analog has two new filter types, LP Ladder and LP Acid: a 24 dB ladder whose resonance saturates
   and growls. LP Acid keeps the lows with the resonance up (the sub even grows), for fat, hollow acid
