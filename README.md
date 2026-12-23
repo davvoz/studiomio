@@ -118,14 +118,14 @@ Up to eight targets each, adding up with the clips' curves and with each other.
 
 ## The sound
 
-Nine instruments, 22 audio effects, two analysers, two modulators and an arpeggiator, with more than 400 factory presets.
+Nine instruments, 23 audio effects, two analysers, two modulators and an arpeggiator, with more than 400 factory presets.
 
 <img src="docs/readme/prisma.png" width="100%" alt="Prisma, the modulators page: envelopes and drawable LFOs, with the modulation sources along the top.">
 
 | Instrument | |
 |---|---|
 | **Prisma** | Wavetable synth with draggable modulation sources, a matrix, drawable LFOs, 13 filter types, imported tables and 111 presets |
-| **Analog** | Two-oscillator subtractive: poly, mono or legato with glide, 303-style accent, unison up to 7 |
+| **Analog** | Two-oscillator subtractive: poly, mono or legato with glide, 303-style accent, unison up to 7, clean or saturated ladder filters with drive |
 | **Wavetable** | Two oscillators on band-limited tables, sub, unison, two LFOs and a modulation envelope |
 | **Neuro** | Mono reese and neuro basses: FM, wavefolder, formants, sub on a crossover, oversampled |
 | **Sampler** | Classic, One-Shot and Slice, up to 32 zones, each with its own pitch, filter, envelopes and LFO |
@@ -148,7 +148,7 @@ transposed onto it, with density, scale, accents and slide.
 | Effects | |
 |---|---|
 | **Dynamics** | Compressor with sidechain · Noise Gate · Multiband · Transient · Limiter with lookahead and true peak |
-| **Tone and drive** | EQ, eight bands · Auto Filter · Drive, six curves · Clipper · Redux |
+| **Tone and drive** | EQ, eight bands · Auto Filter · Drive, seven curves · Multiband Drive · Clipper · Redux |
 | **Movement** | Auto Pan · Chorus · Phaser · Pitch Shifter · Spectral Resonator · Stereo |
 | **Time and performance** | Delay · Reverb · Beat Repeat · Trance Gate · Tape Stop · Reverse |
 | **Analysis** | Spectrum with the note under the mouse · Tuner |

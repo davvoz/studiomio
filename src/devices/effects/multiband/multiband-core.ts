@@ -12,9 +12,8 @@
  * same sum, so mixing doesn't create holes around the cuts. Runs in the AudioWorklet;
  * no Web Audio here, so it's also tested in Node. */
 import { dbToGain, type EffectCore } from '../../dsp/core';
-import { Tpt } from '../../dsp/tpt';
+import { ThreeBands } from '../../dsp/three-bands';
 
-const BUTTERWORTH_Q = Math.SQRT1_2;
 /** Thresholds (dBFS) and ratios of the two compressions, per band (lows, mids, highs): those
  *  of the OTT, more or less. */
 const DOWN_THRESHOLD = [-30, -30, -32];
@@ -31,54 +30,9 @@ const ATTACK = [0.0008, 0.03], RELEASE = [0.02, 0.5];
 const SMOOTH = 0.02;
 const LOG_TO_DB = 20 / Math.LN10;
 
-/** A fourth-order Linkwitz-Riley crossover: two Butterworths in series. */
-class Crossover {
-  private readonly a = new Tpt();
-  private readonly lo = new Tpt();
-  private readonly hi = new Tpt();
-  low = 0;
-  high = 0;
-
-  set(freq: number, sampleRate: number): void {
-    for (const f of [this.a, this.lo, this.hi]) f.set(freq, BUTTERWORTH_Q, sampleRate);
-  }
-
-  tick(x: number): void {
-    this.a.tick(x);
-    this.lo.tick(this.a.low);
-    this.hi.tick(this.a.high);
-    this.low = this.lo.low;
-    this.high = this.hi.high;
-  }
-}
-
-/** The three bands of a channel. */
-class Bands {
-  private readonly first = new Crossover();
-  private readonly second = new Crossover();
-  /** The lows' allpass: the same crossover as the second cut, summed back. */
-  private readonly lowAllpass = new Crossover();
-  readonly out = new Float64Array(3);
-
-  set(xLow: number, xHigh: number, sampleRate: number): void {
-    this.first.set(xLow, sampleRate);
-    this.second.set(xHigh, sampleRate);
-    this.lowAllpass.set(xHigh, sampleRate);
-  }
-
-  split(x: number): void {
-    this.first.tick(x);
-    this.second.tick(this.first.high);
-    this.lowAllpass.tick(this.first.low);
-    this.out[0] = this.lowAllpass.low + this.lowAllpass.high;
-    this.out[1] = this.second.low;
-    this.out[2] = this.second.high;
-  }
-}
-
 export class MultibandCore implements EffectCore {
-  private readonly left = new Bands();
-  private readonly right = new Bands();
+  private readonly left = new ThreeBands();
+  private readonly right = new ThreeBands();
   /** The current gain of each band (dB) and that of the knobs. */
   private readonly gainDb = new Float64Array(3);
   private readonly bandGain = new Float64Array(3);

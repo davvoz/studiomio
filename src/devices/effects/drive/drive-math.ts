@@ -57,6 +57,9 @@ export const SHAPES: readonly Shape[] = [
   },
   // folding: beyond the maximum the sound turns back, harmonics everywhere
   { id: 'fold', label: 'Fold', fn: x => Math.sin(x), integral: x => 1 - Math.cos(x) },
+  // full-wave rectifier: the negative half turns upwards, the octave above is born (with the clean
+  // lows or the dry/wet the fundamental stays underneath: the fat octave of basses and kicks)
+  { id: 'rectify', label: 'Rectify', fn: x => Math.abs(Math.tanh(x)), integral: x => Math.sign(x) * logCosh(x) },
 ];
 
 /** The tabulated antiderivative, for the engine: cubic Hermite interpolation using the values of
@@ -96,6 +99,17 @@ export const fastIntegral = (shape: Shape): ((x: number) => number) => {
   // tape flattens slowly: longer table
   const table = new IntegralTable(shape, shape.id === 'tape' ? 96 : 24);
   return x => table.at(x);
+};
+
+/** The fast antiderivatives, made once per shape (shared by all the engines). */
+const INTEGRALS = new Map<string, (x: number) => number>();
+export const cachedIntegral = (shape: Shape): ((x: number) => number) => {
+  let F = INTEGRALS.get(shape.id);
+  if (!F) {
+    F = fastIntegral(shape);
+    INTEGRALS.set(shape.id, F);
+  }
+  return F;
 };
 
 

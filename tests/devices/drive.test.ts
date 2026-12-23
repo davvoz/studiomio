@@ -80,7 +80,7 @@ describe('le curve', () => {
     for (const [i, s] of SHAPES.entries()) {
       const t = transfer({ shape: i, drive: 1, bias: 0 });
       expect(t(0)).toBe(0);
-      if (s.id !== 'fuzz') expect(t(0.01) / 0.01).toBeCloseTo(1, 1);
+      if (s.id !== 'fuzz' && s.id !== 'rectify') expect(t(0.01) / 0.01).toBeCloseTo(1, 1);
       for (let x = -1; x <= 1; x += 0.05) expect(Math.abs(transfer({ shape: i, drive: 60, bias: 0 })(x))).toBeLessThan(2.1);
     }
   });
@@ -166,6 +166,11 @@ describe('Drive: sound', () => {
     for (let i = 24000; i < 48000; i++) mean += y[i] / 24000;
     expect(Math.abs(mean)).toBeLessThan(0.01);
     expect(y.every(Number.isFinite)).toBe(true);
+  });
+
+  it('the rectifier: the octave above comes out stronger than the fundamental', () => {
+    const y = run({ ...BARE, shape: SHAPE.rectify, drive: 12 }, sine(500, 0.5, 16384));
+    expect(amplitude(y, 1000, 8192, 8192)).toBeGreaterThan(4 * amplitude(y, 500, 8192, 8192));
   });
 
   it('the presets play without exploding', () => {

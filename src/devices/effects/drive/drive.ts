@@ -1,5 +1,5 @@
 /* "Drive": saturation and distortion, from a light warmth to a broken fuzz. Designed to
- * sound full: six curves (also asymmetric, for the even harmonics), "Colour" to decide
+ * sound full: seven curves (also asymmetric, for the even harmonics, and a rectifier), "Colour" to decide
  * which frequencies saturate most, the lows that can stay clean below a crossover, the
  * tone, the volume makeup and the parallel mix. Everything runs oversampled (no
  * aliasing). Here is the description; the curve is in drive-math.ts, the sound in drive-core.ts. */
@@ -59,5 +59,7 @@ export const DRIVE: DeviceType = {
     { name: 'Presence', params: { shape: SHAPE.soft, drive: 8, color: 50, low: 80, mix: 50 } },
     { name: 'Fuzz', params: { shape: SHAPE.fuzz, drive: 28, low: 50, tone: 7000 } },
     { name: 'Broken', params: { shape: SHAPE.fold, drive: 22, color: 40, low: 60, tone: 10000, mix: 70 } },
+    // the octave above from the rectifier, the fundamental clean underneath: fat basses and rumbles
+    { name: 'Octave', params: { shape: SHAPE.rectify, drive: 16, low: 80, split: 160, tone: 9000, mix: 70 } },
   ],
 };

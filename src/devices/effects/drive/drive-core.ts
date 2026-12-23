@@ -11,11 +11,11 @@
  * The per-sample loop is written for speed (inline filters, no indirect calls):
  * it runs 4 times per sample and per channel. Runs in the AudioWorklet; no Web Audio here, so it's
  * also tested in Node. */
-import { dbToGain, type EffectCore } from '../../dsp/core';
+import { dbToGain, isSilentBlock, type EffectCore } from '../../dsp/core';
 import { Oversampler } from '../../dsp/oversampler';
 import { Tpt } from '../../dsp/tpt';
 import { OVERSAMPLING } from './drive';
-import { autoGain, fastIntegral, MAX_BIAS, SHAPES, type Shape } from './drive-math';
+import { autoGain, cachedIntegral, MAX_BIAS, SHAPES, type Shape } from './drive-math';
 
 /** The Q of a Butterworth: two in a row make a Linkwitz-Riley (lows + highs = whole sound). */
 const BUTTERWORTH_Q = Math.SQRT1_2;
@@ -29,17 +29,6 @@ const SMOOTH = 0.02;
  *  ended long ago. It starts working again at the first non-zero sample. */
 const IDLE_AFTER = 0.5;
 const ADAA_EPS = 1e-5;
-
-/** The tabulated antiderivatives, made once per shape (shared by all instances). */
-const INTEGRALS = new Map<string, (x: number) => number>();
-const integralOf = (s: Shape) => {
-  let F = INTEGRALS.get(s.id);
-  if (!F) {
-    F = fastIntegral(s);
-    INTEGRALS.set(s.id, F);
-  }
-  return F;
-};
 
 /** The values gliding without steps: where they are and where they're going. */
 class Gains {
@@ -140,7 +129,7 @@ export class DriveCore implements EffectCore {
   }
 
   process(inL: Float32Array, inR: Float32Array, outL: Float32Array, outR: Float32Array, n: number): void {
-    if (isSilent(inL, n) && isSilent(inR, n)) this.silent += n;
+    if (isSilentBlock(inL, n) && isSilentBlock(inR, n)) this.silent += n;
     else this.silent = 0;
     if (this.silent > IDLE_AFTER * this.sampleRate) {
       outL.fill(0, 0, n);
@@ -162,7 +151,7 @@ export class DriveCore implements EffectCore {
 
   private run(ch: Channel, input: Float32Array, output: Float32Array, n: number, from: Gains, to: Gains): void {
     const up = ch.os.up(input, n), m = n * this.factor, rate = this.sampleRate * this.factor;
-    const shape = this.shape, F = integralOf(shape);
+    const shape = this.shape, F = cachedIntegral(shape);
     const preK = 1 - Math.exp((-2 * Math.PI * COLOR_HZ) / rate), dcR = Math.exp((-2 * Math.PI * DC_HZ) / rate);
     const gHigh = this.colorHigh, gLow = 1 / gHigh;
     // the bias changes per block (its DC is removed by the filter): the curve at 0 once only
@@ -212,8 +201,3 @@ export class DriveCore implements EffectCore {
     ch.os.down(up, output, n);
   }
 }
-
-const isSilent = (x: Float32Array, n: number): boolean => {
-  for (let i = 0; i < n; i++) if (x[i] !== 0) return false;
-  return true;
-};

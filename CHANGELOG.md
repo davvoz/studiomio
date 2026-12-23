@@ -6,6 +6,16 @@ Sections: Added, Changed, Fixed.
 
 ## [Unreleased]
 
+### Added
+- Analog has two new filter types, LP Ladder and LP Acid: a 24 dB ladder whose resonance saturates
+  and growls. LP Acid keeps the lows with the resonance up (the sub even grows), for fat, hollow acid
+  lines. A new Drive knob in the Filter section pushes the sound into a saturation before the filter.
+- Drive has a seventh curve, Rectify: it adds the octave above, with the fundamental kept clean
+  underneath by Clean lows. New preset "Octave".
+- A new effect, Multiband Drive: the sound split in three bands, each distorted with its own curve,
+  drive and level, so the lows stay round while the mids scream. Presets Acid, Rumble, Kick crunch,
+  Fat bass and Scream.
+
 ## [0.3.90] - 2026-12-16
 
 ### Added

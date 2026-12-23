@@ -7,6 +7,7 @@ import { CLIPPER } from './effects/clipper/clipper';
 import { COMPRESSOR } from './effects/compressor/compressor';
 import { DELAY } from './effects/delay/delay';
 import { DRIVE } from './effects/drive/drive';
+import { MULTIBAND_DRIVE } from './effects/multiband-drive/multiband-drive';
 import { EQ } from './effects/eq/eq';
 import { GATE } from './effects/gate/gate';
 import { LIMITER } from './effects/limiter/limiter';
@@ -40,7 +41,7 @@ import { ENVELOPE_DEVICE, LFO_DEVICE } from './modulators/modulators';
 export const INSTRUMENT_TYPES: readonly DeviceType[] = [ANALOG, WAVETABLE, PRISMA, NEURO, SAMPLER, DRUMS, KICK, SNARE, CYMBALS];
 
 /** The available effects, as above. */
-export const EFFECT_TYPES: readonly DeviceType[] = [EQ, COMPRESSOR, NOISE_GATE, MULTIBAND, TRANSIENT, DRIVE, CLIPPER, REDUX, AUTO_FILTER, AUTO_PAN, CHORUS, PHASER, PITCH_SHIFTER, SPECTRAL_RESONATOR, GATE, BEAT_REPEAT, TAPE_STOP, REVERSE, DELAY, REVERB, STEREO, LIMITER, SPECTRUM, TUNER, LFO_DEVICE, ENVELOPE_DEVICE, ARP];
+export const EFFECT_TYPES: readonly DeviceType[] = [EQ, COMPRESSOR, NOISE_GATE, MULTIBAND, TRANSIENT, DRIVE, MULTIBAND_DRIVE, CLIPPER, REDUX, AUTO_FILTER, AUTO_PAN, CHORUS, PHASER, PITCH_SHIFTER, SPECTRAL_RESONATOR, GATE, BEAT_REPEAT, TAPE_STOP, REVERSE, DELAY, REVERB, STEREO, LIMITER, SPECTRUM, TUNER, LFO_DEVICE, ENVELOPE_DEVICE, ARP];
 
 /** The effects that can be added to a chain: the note ones only if there's an instrument. */
 export const chainEffectTypes = (midi: boolean): readonly DeviceType[] => (midi ? EFFECT_TYPES : EFFECT_TYPES.filter(t => !t.notes));

@@ -9,7 +9,10 @@ import { TEMPO_RATE, TEMPO_RATES } from '../../rates';
 import { SEQ_RATE, SEQ_SCALE, SEQUENCER_SECTION } from '../../sequencer';
 
 export const WAVES = ['Saw', 'Square', 'Triangle', 'Sine'] as const;
-export const FILTER_TYPES = ['Low-pass', 'Band-pass', 'High-pass'] as const;
+/** The first three are the clean 12 dB state-variable; the ladders are 24 dB and saturated, the acid one
+ *  with the high-pass in the feedback (the resonance keeps the lows). */
+export const FILTER_TYPES = ['Low-pass', 'Band-pass', 'High-pass', 'LP Ladder', 'LP Acid'] as const;
+export const FILTER_TYPE = { lowPass: 0, bandPass: 1, highPass: 2, ladder: 3, acid: 4 } as const;
 export const LFO_WAVES = ['Sine', 'Triangle', 'Square'] as const;
 /** The LFO's rate: synced (a division) or free in Hz. */
 export const LFO_SYNC = { tempo: 0, hz: 1 } as const;
@@ -65,6 +68,7 @@ export const ANALOG: DeviceType = {
         choice('filterType', 'Type', FILTER_TYPES),
         num('cutoff', 'Cutoff', 20, 20000, 2400, 'Hz', { scale: 'log' }),
         percent('resonance', 'Resonance', 20),
+        percent('filterDrive', 'Drive', 0),
         percent('filterEnv', 'Envelope', 35, -100),
         percent('keyTrack', 'Key track', 50),
       ],

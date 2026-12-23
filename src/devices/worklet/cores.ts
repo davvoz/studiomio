@@ -13,6 +13,7 @@ import { GateCore } from '../effects/gate/gate-core';
 import { LimiterCore } from '../effects/limiter/limiter-core';
 import { NoiseGateCore } from '../effects/noise-gate/noise-gate-core';
 import { MultibandCore } from '../effects/multiband/multiband-core';
+import { MultibandDriveCore } from '../effects/multiband-drive/multiband-drive-core';
 import { PhaserCore } from '../effects/phaser/phaser-core';
 import { PitchShifterCore } from '../effects/pitch-shifter/pitch-shifter-core';
 import { SpectralResonatorCore } from '../effects/spectral-resonator/spectral-resonator-core';
@@ -62,6 +63,7 @@ export const EFFECT_CORES: Readonly<Record<string, EffectFactory>> = {
   limiter: sampleRate => new LimiterCore(sampleRate),
   'noise-gate': sampleRate => new NoiseGateCore(sampleRate),
   multiband: sampleRate => new MultibandCore(sampleRate),
+  multibandDrive: sampleRate => new MultibandDriveCore(sampleRate),
   phaser: sampleRate => new PhaserCore(sampleRate),
   pitchShifter: sampleRate => new PitchShifterCore(sampleRate),
   spectralResonator: sampleRate => new SpectralResonatorCore(sampleRate),

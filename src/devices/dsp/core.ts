@@ -84,3 +84,9 @@ export const isKeyed = (core: object): core is KeyedEffect => typeof (core as Pa
 export const midiToHz = (pitch: number): number => 440 * Math.pow(2, (pitch - 69) / 12);
 
 export const dbToGain = (db: number): number => Math.pow(10, db / 20);
+
+/** Whether the first `n` samples of a block are all zero (an effect can stop computing). */
+export const isSilentBlock = (x: Float32Array, n: number): boolean => {
+  for (let i = 0; i < n; i++) if (x[i] !== 0) return false;
+  return true;
+};

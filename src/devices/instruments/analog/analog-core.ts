@@ -1,4 +1,4 @@
-/* Analog's sound: 16 voices, each with two PolyBLEP oscillators, SVF filter with its own
+/* Analog's sound: 16 voices, each with two PolyBLEP oscillators, a filter (clean SVF or saturated ladder) with its own
  * envelope, volume envelope and LFO. With unison each voice plays up to 7 copies of the
  * oscillators, fanned out in detune and spread in stereo (the "supersaw"): then the voice has
  * two filters, one per channel. Monophonic (Mono, Legato) the notes go through a
@@ -9,10 +9,10 @@ import { dbToGain, midiToHz, type InstrumentCore } from '../../dsp/core';
 import { Adsr } from '../../dsp/envelope';
 import { MonoPlayer, type MonoVoice } from '../../dsp/mono-player';
 import { LFO_TABLE, WAVE_TABLE, type Wave } from '../../dsp/oscillators';
-import { Svf } from '../../dsp/svf';
 import { VoicePool, type PolyVoice } from '../../dsp/voice-pool';
 import { TEMPO_RATES } from '../../rates';
 import { ACCENT_VELOCITY, LFO_SYNC, MAX_UNISON, VOICE_MODE } from './analog';
+import { AnalogFilter } from './analog-filter';
 
 export const ANALOG_VOICES = 16;
 /** Every how many samples LFO, pitch and cutoff are recomputed. */
@@ -41,6 +41,8 @@ class Settings {
   filterType = 0;
   cutoff = 2400;
   resonance = 0.2;
+  /** 0…1: how hard the sound is pushed into the filter's saturation. */
+  filterDrive = 0;
   envOctaves = 0;
   keyTrack = 0.5;
   lfoWave: Wave = LFO_TABLE[0];
@@ -72,6 +74,7 @@ class Settings {
     this.filterType = v('filterType', 0);
     this.cutoff = v('cutoff', 2400);
     this.resonance = v('resonance', 20) / 100;
+    this.filterDrive = v('filterDrive', 0) / 100;
     this.envOctaves = (v('filterEnv', 0) / 100) * ENV_OCTAVES;
     this.keyTrack = v('keyTrack', 50) / 100;
     this.lfoWave = LFO_TABLE[v('lfoWave', 0)] ?? LFO_TABLE[0];
@@ -108,9 +111,9 @@ const fan = (k: number, n: number) => (n > 1 ? (2 * k) / (n - 1) - 1 : 0);
 class AnalogVoice implements PolyVoice, MonoVoice {
   private readonly amp: Adsr;
   private readonly fenv: Adsr;
-  private readonly filter: Svf;
+  private readonly filter: AnalogFilter;
   /** The right channel's filter, when unison spreads the stereo. */
-  private readonly filterR: Svf;
+  private readonly filterR: AnalogFilter;
   /** Phases and steps of the unison copies (copy 0 is the one without unison). */
   private readonly phasesA = new Float64Array(MAX_UNISON);
   private readonly phasesB = new Float64Array(MAX_UNISON);
@@ -134,8 +137,8 @@ class AnalogVoice implements PolyVoice, MonoVoice {
   constructor(private readonly s: Settings, private readonly sampleRate: number) {
     this.amp = new Adsr(sampleRate);
     this.fenv = new Adsr(sampleRate);
-    this.filter = new Svf(sampleRate);
-    this.filterR = new Svf(sampleRate);
+    this.filter = new AnalogFilter(sampleRate);
+    this.filterR = new AnalogFilter(sampleRate);
     this.accentK = Math.exp(-CONTROL_RATE / (ACCENT_TIME * sampleRate));
   }
 
@@ -276,8 +279,9 @@ class AnalogVoice implements PolyVoice, MonoVoice {
     }
     const octaves = s.envOctaves * this.fenv.value + s.keyTrack * (this.pitch - 60) / 12 + lfo * s.lfoOctaves
       + ACCENT_OCTAVES * this.accentEnv;
-    this.filter.set(s.cutoff * Math.pow(2, octaves), s.resonance, s.filterType);
-    if (s.unison > 1) this.filterR.set(s.cutoff * Math.pow(2, octaves), s.resonance, s.filterType);
+    const cutoff = s.cutoff * Math.pow(2, octaves);
+    this.filter.set(cutoff, s.resonance, s.filterType, s.filterDrive);
+    if (s.unison > 1) this.filterR.set(cutoff, s.resonance, s.filterType, s.filterDrive);
   }
 }
 
